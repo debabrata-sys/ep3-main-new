@@ -179,12 +179,17 @@ const StudentMarksheetViewPage6to8ds = () => {
 
 
     const loadImageAsync = (url) => {
+        const resolvedUrl = String(url || '').trim();
         return new Promise((resolve) => {
+            if (!resolvedUrl) {
+                resolve(null);
+                return;
+            }
             const img = new Image();
-            img.crossOrigin = 'Anonymous';
+            img.crossOrigin = 'anonymous';
             img.onload = () => resolve(img);
             img.onerror = () => resolve(null);
-            img.src = url;
+            img.src = resolvedUrl;
         });
     };
 
@@ -384,7 +389,7 @@ const StudentMarksheetViewPage6to8ds = () => {
         // Try to add image if available
         if (pdfData.profile?.photo) {
             try {
-                const photoUrl = pdfData.profile.photo.startsWith('http') ? pdfData.profile.photo : `${ep1.defaults.baseURL}/${pdfData.profile.photo}`;
+                const photoUrl = pdfData.profile.photo;
                 const photoImg = await loadImageAsync(photoUrl);
                 if (photoImg) {
                     doc.addImage(photoImg, 'JPEG', 451, 151, 98, 118);
@@ -409,15 +414,38 @@ const StudentMarksheetViewPage6to8ds = () => {
         // Helper to format date dd/mm/yyyy
         const formatDate = (dateString, includeDay = false) => {
             if (!dateString) return "";
-            const date = new Date(dateString);
-            if (isNaN(date.getTime())) return dateString; // Return as is if invalid
-            const day = String(date.getDate()).padStart(2, '0');
-            const month = String(date.getMonth() + 1).padStart(2, '0');
-            const year = date.getFullYear();
+            const parseDateParts = (value) => {
+                const text = String(value).trim();
+                const ymdMatch = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+                if (ymdMatch) {
+                    return { year: Number(ymdMatch[1]), month: Number(ymdMatch[2]), day: Number(ymdMatch[3]) };
+                }
+                const dmyMatch = text.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+                if (dmyMatch) {
+                    return { year: Number(dmyMatch[3]), month: Number(dmyMatch[2]), day: Number(dmyMatch[1]) };
+                }
+                const parsed = new Date(text);
+                if (isNaN(parsed.getTime())) return null;
+                return { year: parsed.getFullYear(), month: parsed.getMonth() + 1, day: parsed.getDate() };
+            };
+
+            const parts = parseDateParts(dateString);
+            if (!parts) return dateString;
+            const localDate = new Date(parts.year, parts.month - 1, parts.day);
+            if (
+                localDate.getFullYear() !== parts.year ||
+                localDate.getMonth() !== parts.month - 1 ||
+                localDate.getDate() !== parts.day
+            ) {
+                return dateString;
+            }
+            const day = String(parts.day).padStart(2, '0');
+            const month = String(parts.month).padStart(2, '0');
+            const year = parts.year;
 
             if (includeDay) {
                 const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-                const dayName = daysOfWeek[date.getDay()];
+                const dayName = daysOfWeek[localDate.getDay()];
                 return `${day}/${month}/${year}, ${dayName}`;
             }
             return `${day}/${month}/${year}`;
@@ -588,7 +616,7 @@ const StudentMarksheetViewPage6to8ds = () => {
             const t1Grade = sub.term1Grade;
 
             // Term 2
-            const t2PT = sub.term2PeriodicTest || 0;
+            const t2PT = sub.term2PostMidTerm ?? sub.postMidTerm ?? sub.term2PeriodicTest ?? 0;
             const t2NB = sub.term2Notebook || 0;
             const t2Enr = sub.term2Enrichment || 0;
             const t2Ann = sub.term2AnnualExam || 0;
@@ -736,10 +764,14 @@ const StudentMarksheetViewPage6to8ds = () => {
             const remarks = pdfParams.remarksTerm1 || pdfData.remarks || "";
             if (remarks) {
                 doc.setFont("helvetica", "normal");
+                doc.setFontSize(11);
                 const lines = doc.splitTextToSize(remarks, sTableW - 20);
-                const maxLines = Math.floor((boxH - 10) / 12);
-                const displayLines = lines.slice(0, maxLines);
-                doc.text(displayLines, sTableX + 10, dy + 20);
+                const lineHeight = 13;
+                const startY = dy + 18;
+                const maxLines = Math.floor((boxH - 26) / lineHeight);
+                lines.slice(0, maxLines).forEach((line, index) => {
+                    doc.text(line, sTableX + 10, startY + (index * lineHeight));
+                });
             }
         }
 
@@ -950,8 +982,9 @@ const StudentMarksheetViewPage6to8ds = () => {
         cy += 30;
         drawText("New Session Begins on:", 30, cy, 12);
         const sessionDate = formatDate(pdfParams.newSessionDate, true);
-        drawText(`Date & Day:   ${sessionDate}`, 180, cy, 12, true);
-        drawLine(220, cy + 2, 550, cy + 2, 1);
+        drawText("Date & Day:", 180, cy, 12, true);
+        drawText(sessionDate, 260, cy, 12, true);
+        drawLine(260, cy + 2, 550, cy + 2, 1);
 
         // Signatures
         drawText("Exam I/C Signature", 50, 780, 12, true);
@@ -1014,9 +1047,12 @@ const StudentMarksheetViewPage6to8ds = () => {
 
         // Legend for grace marks
         gY += 25;
-        drawText("Abbreviations - ", centerX - 40, gY, 12, true, [0, 0, 0], 'left');
-        drawText("*- Passed by Grace", centerX - 40, gY + 15, 11, false, [0, 0, 0], 'left');
-        drawText("AB - Absent", centerX - 40, gY + 30, 11, false, [0, 0, 0], 'left');
+        const legendX = 50;
+        drawText("Abbreviations - ", legendX, gY, 12, true, [0, 0, 0], 'left');
+        drawText("*- Passed by Grace", legendX, gY + 15, 11, false, [0, 0, 0], 'left');
+        drawText("AB - Absent", legendX, gY + 30, 11, false, [0, 0, 0], 'left');
+        drawText("Th - Theory", legendX, gY + 45, 11, false, [0, 0, 0], 'left');
+        drawText("P - Practical", legendX, gY + 60, 11, false, [0, 0, 0], 'left');
 
         // FOOTER QUOTE
         doc.setFontSize(14);
@@ -1119,7 +1155,7 @@ const StudentMarksheetViewPage6to8ds = () => {
                                         <TableCell align="center"><strong>T1 Pre Mid</strong></TableCell>
                                         <TableCell align="center"><strong>T1 Mid Exam</strong></TableCell>
                                         <TableCell align="center"><strong>T1 Grade</strong></TableCell>
-                                        <TableCell align="center"><strong>T2 Pre Mid</strong></TableCell>
+                                        <TableCell align="center"><strong>T2 Post Mid</strong></TableCell>
                                         <TableCell align="center"><strong>T2 Annual</strong></TableCell>
                                         <TableCell align="center"><strong>T2 Grade</strong></TableCell>
                                     </TableRow>
@@ -1133,7 +1169,7 @@ const StudentMarksheetViewPage6to8ds = () => {
                                                 <TableCell align="center">{sub.term1PeriodicTest || '-'}</TableCell>
                                                 <TableCell align="center">{sub.term1MidExam || '-'}</TableCell>
                                                 <TableCell align="center"><strong>{sub.term1Grade || '-'}</strong></TableCell>
-                                                <TableCell align="center">{sub.term2PeriodicTest || '-'}</TableCell>
+                                                <TableCell align="center">{sub.term2PostMidTerm ?? sub.postMidTerm ?? sub.term2PeriodicTest ?? '-'}</TableCell>
                                                 <TableCell align="center">{sub.term2AnnualExam || '-'}{isGrace ? '*' : ''}</TableCell>
                                                 <TableCell align="center"><strong>{sub.term2Grade || '-'}</strong></TableCell>
                                             </TableRow>

@@ -41,6 +41,7 @@ const POInvoiceTemplate = ({ poData, poItems, vendorData, instName, instAddress,
     }, 0);
 
     const grandTotal = totalAmount + totalTaxAmount;
+    const hasDimension = poItems.some((item) => String(item.dimension || '').trim());
 
     return (
         <Box sx={{
@@ -96,6 +97,7 @@ const POInvoiceTemplate = ({ poData, poItems, vendorData, instName, instAddress,
                             <TableCell sx={{ fontWeight: 'bold', width: '5%' }}>S.No.</TableCell>
                             <TableCell sx={{ fontWeight: 'bold' }}>DESCRIPTION</TableCell>
                             <TableCell sx={{ fontWeight: 'bold' }}>MAKE</TableCell>
+                            {hasDimension && <TableCell sx={{ fontWeight: 'bold' }}>DIMENSION</TableCell>}
                             <TableCell sx={{ fontWeight: 'bold' }}>UoM</TableCell>
                             <TableCell sx={{ fontWeight: 'bold' }}>QTY</TableCell>
                             <TableCell sx={{ fontWeight: 'bold' }}>PRICE</TableCell>
@@ -119,6 +121,7 @@ const POInvoiceTemplate = ({ poData, poItems, vendorData, instName, instAddress,
                                         {/* Optional: Show Category if needed */}
                                     </TableCell>
                                     <TableCell>{item.make || '-'}</TableCell>
+                                    {hasDimension && <TableCell>{item.dimension || '-'}</TableCell>}
                                     <TableCell>{item.unit || item.uom || 'Nos'}</TableCell>
                                     <TableCell>{item.quantity}</TableCell>
                                     <TableCell>{Number(item.price).toFixed(2)}</TableCell>

@@ -17,7 +17,6 @@ import FacultyRequisitionPrintTemplate from './FacultyRequisitionPrintTemplate';
 
 const FacultyRequestApprovalds2 = () => {
     const [allRequests, setAllRequests] = useState([]);
-    const [displayRequests, setDisplayRequests] = useState([]);
     const [refreshTrigger, setRefreshTrigger] = useState(0);
     const [selectedRows, setSelectedRows] = useState([]);
     const [currentTab, setCurrentTab] = useState(0);
@@ -26,38 +25,37 @@ const FacultyRequestApprovalds2 = () => {
         fetchRequests();
     }, [refreshTrigger, currentTab]);
 
+    useEffect(() => {
+        setSelectedRows([]);
+    }, [currentTab]);
+
+    const displayRequests = React.useMemo(() => {
+        if (currentTab === 0) {
+            return allRequests.filter(req => {
+                if (req.reqstatus !== 'Pending Approval') return false;
+                const isHOI = req.hoiapproveruserid === global1.user;
+                const isAHOI = req.ahoiapproveruserid === global1.user;
+                if (!isHOI && !isAHOI) return false;
+                if (isAHOI) return req.approvalOption === 'Manual' && !req.ahoiApproved;
+                if (isHOI) return !req.hoiApproved;
+                return true;
+            }).map(r => ({ ...r, id: r._id }));
+        } else {
+            return allRequests.filter(req => {
+                if (req.reqstatus !== 'Approved' && req.reqstatus !== 'Rejected') return false;
+                const isHOI = req.hoiapproveruserid === global1.user;
+                const isAHOI = req.ahoiapproveruserid === global1.user;
+                if (!isHOI && !isAHOI) return false;
+                return true;
+            }).map(r => ({ ...r, id: r._id }));
+        }
+    }, [allRequests, currentTab]);
+
     const fetchRequests = async () => {
         try {
             const response = await ep1.get(`/api/v2/getallrequisationds12?colid=${global1.colid}`);
             const data = response.data.data.requisitions || [];
             setAllRequests(data);
-
-            if (currentTab === 0) {
-                // Pending Tab
-                const pending = data.filter(req => {
-                    if (req.reqstatus !== 'Pending Approval') return false;
-                    
-                    const isHOI = req.hoiapproveruserid === global1.user;
-                    const isAHOI = req.ahoiapproveruserid === global1.user;
-
-                    if (!isHOI && !isAHOI) return false;
-
-                    if (isAHOI) {
-                        // AHOI sees it if it's manual and they haven't approved yet
-                        return req.approvalOption === 'Manual' && !req.ahoiApproved;
-                    }
-                    if (isHOI) {
-                        // HOI sees it if they haven't approved yet
-                        return !req.hoiApproved;
-                    }
-                    return true;
-                });
-                setDisplayRequests(pending.map(r => ({ ...r, id: r._id })));
-            } else {
-                // History Tab
-                const history = data.filter(req => req.reqstatus === 'Approved' || req.reqstatus === 'Rejected');
-                setDisplayRequests(history.map(r => ({ ...r, id: r._id })));
-            }
         } catch (error) {
             console.error('Error fetching staging requests:', error);
         }
@@ -83,6 +81,37 @@ const FacultyRequestApprovalds2 = () => {
         } catch (error) {
             console.error('Error approving request:', error);
             alert('Failed to approve request');
+        }
+    };
+
+    const handleBulkApprove = async () => {
+        const itemsToApprove = displayRequests.filter(r => selectedRows.includes(r.id));
+        if (itemsToApprove.length === 0) return;
+
+        if (!window.confirm(`Are you sure you want to approve ${itemsToApprove.length} requests?`)) return;
+
+        try {
+            const promises = itemsToApprove.map(row => {
+                const isHOI = row.hoiapproveruserid === global1.user;
+                const isAHOI = row.ahoiapproveruserid === global1.user;
+                const approverRole = isAHOI ? 'AHOI' : 'HOI';
+
+                return ep1.post('/api/v2/approverequisationds12', { 
+                    id: row.id, 
+                    approverRole: approverRole,
+                    approverName: global1.name,
+                    username: global1.name,
+                    useremail: global1.user
+                });
+            });
+
+            await Promise.all(promises);
+            setRefreshTrigger(prev => prev + 1);
+            setSelectedRows([]); // Clear selection after bulk approve
+            alert(`Successfully approved ${itemsToApprove.length} requests.`);
+        } catch (error) {
+            console.error('Error in bulk approval:', error);
+            alert('Failed to approve some or all requests.');
         }
     };
 
@@ -244,14 +273,26 @@ const FacultyRequestApprovalds2 = () => {
                 <Typography variant="h4" gutterBottom>
                     Faculty Request Approval
                 </Typography>
-                <Button 
-                    variant="contained" 
-                    color="primary" 
-                    onClick={handlePrint} 
-                    disabled={selectedRows.length === 0}
-                >
-                    Print Selected ({selectedRows.length})
-                </Button>
+                <Box display="flex" gap={2}>
+                    {currentTab === 0 && (
+                        <Button 
+                            variant="contained" 
+                            color="success" 
+                            onClick={handleBulkApprove} 
+                            disabled={selectedRows.length === 0}
+                        >
+                            Bulk Approve ({selectedRows.length})
+                        </Button>
+                    )}
+                    <Button 
+                        variant="contained" 
+                        color="primary" 
+                        onClick={handlePrint} 
+                        disabled={selectedRows.length === 0}
+                    >
+                        Print Selected ({selectedRows.length})
+                    </Button>
+                </Box>
             </Box>
 
             <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>

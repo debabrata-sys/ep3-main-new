@@ -7,12 +7,12 @@ import { DataGrid } from "@mui/x-data-grid";
 import {
     BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer, Cell, LabelList
 } from "recharts";
-import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import autoTable from "jspdf-autotable";
 import global1 from "./global1.js";
+import { addPdfReportHeader, createReportWorkbook, formatReportDateRange, writeReportWorkbook } from "../utils/crmReportExport.js";
 import EventNoteIcon from '@mui/icons-material/EventNote';
 import DownloadIcon from '@mui/icons-material/Download';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
@@ -28,6 +28,10 @@ const CrmdsDateWiseNewLeads = () => {
     const printRef = useRef();
     const chartRef = useRef();
     const colid = global1.colid;
+    const totalLeads = summary.reduce((total, row) => total + (Number(row.total) || 0), 0);
+    const reportFilters = {
+        "Date Range": formatReportDateRange(startDate, endDate)
+    };
 
     const generateReport = async () => {
         try {
@@ -62,18 +66,24 @@ const CrmdsDateWiseNewLeads = () => {
 
     const exportExcel = () => {
         if (!leads.length) return alert("No data to export");
-        const exportData = leads.map(d => ({
-            "Created Date": new Date(d.createdAt).toLocaleDateString(),
-            "Lead Name": d.name,
-            "Phone": d.phone,
-            "Email": d.email,
-            "Pipeline Stage": d.pipeline_stage,
-            "Counselor": d.assignedto
-        }));
-        const worksheet = XLSX.utils.json_to_sheet(exportData);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "Date Wise New Leads");
-        const buffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+        const headers = ["Created Date", "Lead Name", "Phone", "Email", "Pipeline Stage", "Counsellor"];
+        const rows = leads.map(d => [
+            d.createdAt ? new Date(d.createdAt).toLocaleDateString("en-IN") : "",
+            d.name || "",
+            d.phone || "",
+            d.email || "",
+            d.pipeline_stage || "",
+            d.assignedto || ""
+        ]);
+        const workbook = createReportWorkbook({
+            title: "Date Wise New Leads Report",
+            sheetName: "Date Wise New Leads",
+            filters: reportFilters,
+            headers,
+            rows,
+            totalRow: [`Total Leads: ${leads.length}`, "", "", "", "", ""]
+        });
+        const buffer = writeReportWorkbook(workbook);
         saveAs(new Blob([buffer], { type: "application/octet-stream" }), "Date_Wise_New_Leads.xlsx");
     };
 
@@ -81,15 +91,9 @@ const CrmdsDateWiseNewLeads = () => {
         if (!leads.length) return alert("No data to export");
         const pdf = new jsPDF("p", "mm", "a4");
 
-        pdf.setFontSize(22);
-        pdf.setTextColor(15, 118, 110);
-        pdf.text("Date Wise New Leads Report", 14, 20);
-        pdf.setFontSize(11);
-        pdf.setTextColor(100, 116, 139);
-        pdf.text(`Generated on: ${new Date().toLocaleString()}`, 14, 28);
-        pdf.text(`Total Leads: ${leads.length}`, 14, 34);
-
-        let currentY = 40;
+        let currentY = addPdfReportHeader(pdf, "Date Wise New Leads Report", reportFilters, [15, 118, 110]);
+        pdf.text(`Total Leads: ${leads.length}`, 14, currentY);
+        currentY += 6;
 
         // Chart
         if (chartRef.current) {
@@ -109,8 +113,10 @@ const CrmdsDateWiseNewLeads = () => {
                 startY: currentY + 6,
                 head: [["Date", "New Leads"]],
                 body: summary.map(r => [new Date(r.date).toLocaleDateString('en-IN'), r.total]),
+                foot: [["Total", totalLeads]],
                 styles: { fontSize: 10, cellPadding: 3 },
                 headStyles: { fillColor: [13, 148, 136], textColor: 255 },
+                footStyles: { fillColor: [13, 148, 136], textColor: 255, fontStyle: "bold" },
                 alternateRowStyles: { fillColor: [240, 253, 250] },
                 margin: { left: 14, right: 14 }
             });
@@ -131,8 +137,10 @@ const CrmdsDateWiseNewLeads = () => {
                 d.pipeline_stage || "",
                 d.assignedto || ""
             ]),
+            foot: [[`Total Leads: ${leads.length}`, "", "", "", "", ""]],
             styles: { fontSize: 8, cellPadding: 2 },
             headStyles: { fillColor: [13, 148, 136], textColor: 255 },
+            footStyles: { fillColor: [13, 148, 136], textColor: 255, fontStyle: "bold" },
             alternateRowStyles: { fillColor: [240, 253, 250] },
             margin: { left: 14, right: 14 }
         });

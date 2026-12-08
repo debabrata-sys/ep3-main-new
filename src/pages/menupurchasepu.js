@@ -249,6 +249,12 @@ export function menupurchasepu() {
             </ListItemIcon>
             {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="PO Dashboard" />}
           </ListItem>
+          <ListItem button component={RouterLink} to="/role/po-print-config">
+            <ListItemIcon>
+              <PersonIcon />
+            </ListItemIcon>
+            {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="PO Print Config" />}
+          </ListItem>
           <ListItem button component={RouterLink} to="/role/PurchaseCellInventoryds2">
             <ListItemIcon>
               <PersonIcon />
@@ -292,6 +298,14 @@ export function menupurchasepu() {
           <ListItem button component={RouterLink} to="/role/vendorpayschdsds">
             <ListItemIcon><PersonIcon /></ListItemIcon>
             {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Vendor Payment Schedule" />}
+          </ListItem>
+          <ListItem button component={RouterLink} to="/role/purchase-pr-reportds2">
+            <ListItemIcon><AssignmentIcon /></ListItemIcon>
+            {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="PR Report" />}
+          </ListItem>
+          <ListItem button component={RouterLink} to="/role/purchase-po-reportds2">
+            <ListItemIcon><AssignmentIcon /></ListItemIcon>
+            {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="PO Report" />}
           </ListItem>
 
         </AccordionDetails>

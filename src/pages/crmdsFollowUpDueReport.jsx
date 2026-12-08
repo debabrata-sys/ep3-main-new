@@ -4,11 +4,11 @@ import {
     Box, Typography, Button, TextField, Paper, Grid, MenuItem, Select, FormControl, InputLabel, Chip
 } from "@mui/material";
 import { DataGrid } from "@mui/x-data-grid";
-import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import global1 from "./global1.js";
+import { addPdfReportHeader, createReportWorkbook, formatReportDateRange, writeReportWorkbook } from "../utils/crmReportExport.js";
 import FilterAltIcon from '@mui/icons-material/FilterAlt';
 import DownloadIcon from '@mui/icons-material/Download';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
@@ -21,6 +21,10 @@ const CrmdsFollowUpDueReport = () => {
     const [counselorsList, setCounselorsList] = useState([]);
     const [loading, setLoading] = useState(false);
     const colid = global1.colid;
+    const reportFilters = {
+        "Date Range": formatReportDateRange(startDate, endDate),
+        "Counsellor": counselor === "ALL" ? "All Counsellors" : counselor
+    };
 
     const loadCounselors = async () => {
         try {
@@ -45,27 +49,41 @@ const CrmdsFollowUpDueReport = () => {
 
     const exportExcel = () => {
         if (!leads.length) return alert("No data");
-        const exportData = leads.map(d => ({
-            "Lead Name": d.leadName,
-            "Mobile": d.mobile,
-            "Counsellor": d.counsellor,
-            "Follow-up Date": new Date(d.followupDate).toLocaleDateString(),
-            "Status": d.status
-        }));
-        const worksheet = XLSX.utils.json_to_sheet(exportData);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "Follow-up Due");
-        saveAs(new Blob([XLSX.write(workbook, { bookType: "xlsx", type: "array" })], { type: "application/octet-stream" }), "Follow_up_Due.xlsx");
+        const headers = ["Lead Name", "Mobile", "Counsellor", "Follow-up Date", "Status"];
+        const rows = leads.map(d => [
+            d.leadName,
+            d.mobile,
+            d.counsellor,
+            d.followupDate ? new Date(d.followupDate).toLocaleDateString("en-IN") : "",
+            d.status
+        ]);
+        const workbook = createReportWorkbook({
+            title: "Follow-up Due Report",
+            sheetName: "Follow-up Due",
+            filters: reportFilters,
+            headers,
+            rows,
+            totalRow: [`Total Leads: ${leads.length}`, "", "", "", ""]
+        });
+        saveAs(new Blob([writeReportWorkbook(workbook)], { type: "application/octet-stream" }), "Follow_up_Due.xlsx");
     };
 
     const exportPDF = () => {
         const pdf = new jsPDF();
-        pdf.text("Follow-up Due Report", 14, 20);
+        const startY = addPdfReportHeader(pdf, "Follow-up Due Report", reportFilters, [124, 58, 237]);
         autoTable(pdf, {
-            startY: 30,
+            startY,
             head: [["Lead Name", "Mobile", "Counsellor", "Follow-up Date", "Status"]],
-            body: leads.map(r => [r.leadName, r.mobile, r.counsellor, new Date(r.followupDate).toLocaleDateString(), r.status]),
-            headStyles: { fillColor: [124, 58, 237] }
+            body: leads.map(r => [
+                r.leadName,
+                r.mobile,
+                r.counsellor,
+                r.followupDate ? new Date(r.followupDate).toLocaleDateString("en-IN") : "",
+                r.status
+            ]),
+            foot: [[`Total Leads: ${leads.length}`, "", "", "", ""]],
+            headStyles: { fillColor: [124, 58, 237] },
+            footStyles: { fillColor: [124, 58, 237], textColor: 255, fontStyle: "bold" }
         });
         pdf.save("Follow_up_Due.pdf");
     };

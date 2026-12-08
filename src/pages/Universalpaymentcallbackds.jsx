@@ -13,12 +13,13 @@ const Universalpaymentcallbackds = () => {
   useEffect(() => {
     const query = new URLSearchParams(location.search);
     const s = query.get("status");
-    const tid = query.get("txnid");
+    const tid = query.get("txnid") || query.get("merchantOrderId") || query.get("orderid") || query.get("txnId");
     
     if (s && tid) {
-      setStatus(s === "SUCCESS" ? "success" : "failed");
+      setStatus(s === "SUCCESS" || s === "CHARGED" ? "success" : "failed");
       setTxnId(tid);
     } else {
+      console.log("[Callback] Missing status or tid:", { s, tid });
       setStatus("error");
     }
   }, [location]);

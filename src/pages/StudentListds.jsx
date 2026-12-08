@@ -33,6 +33,8 @@ const StudentListds = () => {
     semester: '',
     section: '',
     admissionyear: '',
+    category: '',
+    department: '',
     search: ''
   });
 
@@ -41,7 +43,9 @@ const StudentListds = () => {
     programcodes: [],
     semesters: [],
     sections: [],
-    academicyears: []
+    academicyears: [],
+    categories: [],
+    departments: []
   });
 
   // Fetch filter options
@@ -108,6 +112,8 @@ const StudentListds = () => {
       semester: '',
       section: '',
       admissionyear: '',
+      category: '',
+      department: '',
       search: ''
     });
   };
@@ -139,158 +145,130 @@ const StudentListds = () => {
 
   // Define columns for all fields except password, comments, colid, lastlogin
   const columns = [
-    { field: 'regno', headerName: 'Reg No', width: 130 },
+    { field: 'regno', headerName: 'Registration No', width: 150 },
     { field: 'rollno', headerName: 'Roll No', width: 130 },
-    { field: 'name', headerName: 'Name', width: 180 },
-    { field: 'email', headerName: 'Email', width: 200 },
-    { field: 'phone', headerName: 'Phone', width: 130 },
-    { field: 'role', headerName: 'Role', width: 100 },
-    { field: 'programcode', headerName: 'Program', width: 110 },
-    { field: 'admissionyear', headerName: 'Academic Year', width: 130 },
-    { field: 'semester', headerName: 'Semester', width: 90 },
-    { field: 'section', headerName: 'Section', width: 90 },
-    { field: 'gender', headerName: 'Gender', width: 90 },
-    { field: 'department', headerName: 'Department', width: 130 },
-    { field: 'category', headerName: 'Category', width: 100 },
-    { field: 'quota', headerName: 'Quota', width: 100 },
+    { field: 'name', headerName: 'Student Name', width: 180 },
+    { field: 'phone', headerName: 'Mobileno', width: 130 },
+    { field: 'email', headerName: 'Email ID', width: 200 },
+    { field: 'programcode', headerName: 'Program', width: 120 },
+    { field: 'semester', headerName: 'Semester/Year', width: 130 },
+    { field: 'admissionyear', headerName: 'Admission Year', width: 130 },
+    { field: 'department', headerName: 'Branch/School', width: 150 },
+    { field: 'category', headerName: 'Category', width: 120 },
+    { field: 'gender', headerName: 'Gender', width: 100 },
+    { field: 'dob', headerName: 'DOB', width: 110 },
     { field: 'fathername', headerName: 'Father Name', width: 160 },
     { field: 'mothername', headerName: 'Mother Name', width: 160 },
-    { field: 'dob', headerName: 'DOB', width: 110 },
     { field: 'address', headerName: 'Address', width: 200 },
-    { field: 'eligibilityname', headerName: 'Eligibility', width: 130 },
-    { field: 'degree', headerName: 'Degree', width: 100 },
-    { field: 'minorsub', headerName: 'Minor Subject', width: 130 },
-    { field: 'vocationalsub', headerName: 'Vocational Subject', width: 150 },
-    { field: 'mdcsub', headerName: 'MDC Subject', width: 130 },
-    { field: 'othersub', headerName: 'Other Subject', width: 130 },
-    { field: 'merit', headerName: 'Merit', width: 100 },
-    { field: 'obtain', headerName: 'Marks Obtained', width: 130, type: 'number' },
-    { field: 'bonus', headerName: 'Bonus', width: 90, type: 'number' },
-    { field: 'weightage', headerName: 'Weightage', width: 110, type: 'number' },
-    { field: 'ncctype', headerName: 'NCC Type', width: 110 },
-    { field: 'isdisabled', headerName: 'Disabled', width: 100 },
-    { field: 'scholarship', headerName: 'Scholarship', width: 120 },
-    { field: 'photo', headerName: 'Photo', width: 100 },
-    { field: 'user', headerName: 'User', width: 180 },
-    { field: 'addedby', headerName: 'Added By', width: 180 },
-    { field: 'status1', headerName: 'Status 1', width: 100 },
-    { field: 'status', headerName: 'Status', width: 80, type: 'number' },
-    { field: 'srno', headerName: 'Sr No', width: 80, type: 'number' }
+    { field: 'state', headerName: 'State', width: 130 },
+    { field: 'district', headerName: 'District', width: 130 },
+    { field: 'pincode', headerName: 'Pin Code', width: 110 },
+    { field: 'board', headerName: 'Board', width: 150 },
+    { field: 'adhaarno', headerName: 'Aadhar No', width: 150 },
+    { field: 'abcid', headerName: 'ABC ID', width: 150 }
   ];
 
   return (
     <Container maxWidth="xl" sx={{ mt: 4, mb: 4 }}>
       <Paper elevation={3} sx={{ p: 3 }}>
 
-        {/* Back to Dashboard Button */}
-        <Box sx={{ mb: 2 }}>
-          <Button
-            variant="contained"
-            startIcon={<ArrowBack />}
-            onClick={() => navigate('/dashmncas11admin')}
-            sx={{
-              backgroundColor: '#1976d2',
-              '&:hover': {
-                backgroundColor: '#1565c0',
-              },
-            }}
-          >
-            Back to Dashboard
-          </Button>
-          <Button
-            variant="outlined"
-            color="success"
-            startIcon={<Download />}
-            onClick={handleExport}
-            sx={{ ml: 2 }}
-          >
-            Export
-          </Button>
+        <Box sx={{ mb: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Box>
+            <Button
+              variant="contained"
+              startIcon={<ArrowBack />}
+              onClick={() => navigate('/dashmncas11admin')}
+              sx={{ backgroundColor: '#1976d2', '&:hover': { backgroundColor: '#1565c0' } }}
+            >
+              Back
+            </Button>
+            <Button
+              variant="outlined"
+              color="success"
+              startIcon={<Download />}
+              onClick={handleExport}
+              sx={{ ml: 2 }}
+            >
+              Export
+            </Button>
+          </Box>
+          <Typography variant="h5" sx={{ fontWeight: 700 }}>
+            Student Database
+          </Typography>
         </Box>
-        <Typography variant="h4" gutterBottom>
-          Student List
-        </Typography>
 
         {/* Filter Section */}
-        <Box sx={{ mb: 3 }}>
+        <Box sx={{ mb: 3, p: 2, bgcolor: '#f8fafc', borderRadius: 2 }}>
           <Grid container spacing={2}>
-            <Grid item xs={12} sm={6} md={2.4}>
+            <Grid item xs={12} sm={6} md={2}>
               <TextField
                 select
                 fullWidth
-                label="Program Code"
+                label="Program"
                 value={filters.programcode}
                 onChange={(e) => handleFilterChange('programcode', e.target.value)}
                 size="small"
               >
                 <MenuItem value="">All</MenuItem>
                 {filterOptions.programcodes.map((code) => (
-                  <MenuItem key={code} value={code}>
-                    {code}
-                  </MenuItem>
+                  <MenuItem key={code} value={code}>{code}</MenuItem>
                 ))}
               </TextField>
             </Grid>
 
-            <Grid item xs={12} sm={6} md={2.4}>
+            <Grid item xs={12} sm={6} md={2}>
               <TextField
                 select
                 fullWidth
-                label="Semester"
-                value={filters.semester}
-                onChange={(e) => handleFilterChange('semester', e.target.value)}
+                label="Branch/Dept"
+                value={filters.department}
+                onChange={(e) => handleFilterChange('department', e.target.value)}
                 size="small"
               >
                 <MenuItem value="">All</MenuItem>
-                {filterOptions.semesters.map((sem) => (
-                  <MenuItem key={sem} value={sem}>
-                    {sem}
-                  </MenuItem>
+                {filterOptions.departments.map((dept) => (
+                  <MenuItem key={dept} value={dept}>{dept}</MenuItem>
                 ))}
               </TextField>
             </Grid>
 
-            <Grid item xs={12} sm={6} md={2.4}>
+            <Grid item xs={12} sm={6} md={2}>
               <TextField
                 select
                 fullWidth
-                label="Section"
-                value={filters.section}
-                onChange={(e) => handleFilterChange('section', e.target.value)}
+                label="Category"
+                value={filters.category}
+                onChange={(e) => handleFilterChange('category', e.target.value)}
                 size="small"
               >
                 <MenuItem value="">All</MenuItem>
-                {filterOptions.sections.map((sec) => (
-                  <MenuItem key={sec} value={sec}>
-                    {sec}
-                  </MenuItem>
+                {filterOptions.categories.map((cat) => (
+                  <MenuItem key={cat} value={cat}>{cat}</MenuItem>
                 ))}
               </TextField>
             </Grid>
 
-            <Grid item xs={12} sm={6} md={2.4}>
+            <Grid item xs={12} sm={6} md={2}>
               <TextField
                 select
                 fullWidth
-                label="Academic Year"
+                label="Year"
                 value={filters.admissionyear}
                 onChange={(e) => handleFilterChange('admissionyear', e.target.value)}
                 size="small"
               >
                 <MenuItem value="">All</MenuItem>
                 {filterOptions.academicyears.map((year) => (
-                  <MenuItem key={year} value={year}>
-                    {year}
-                  </MenuItem>
+                  <MenuItem key={year} value={year}>{year}</MenuItem>
                 ))}
               </TextField>
             </Grid>
 
-            <Grid item xs={12} sm={6} md={2.4}>
+            <Grid item xs={12} sm={6} md={4}>
               <TextField
                 fullWidth
                 label="Search"
-                placeholder="Name, Reg No, Roll No, Email"
+                placeholder="Name, Reg No, Roll No, Email, Phone"
                 value={filters.search}
                 onChange={(e) => handleFilterChange('search', e.target.value)}
                 size="small"
@@ -298,9 +276,9 @@ const StudentListds = () => {
             </Grid>
           </Grid>
 
-          <Box sx={{ mt: 2 }}>
-            <Button variant="outlined" onClick={handleClearFilters}>
-              Clear Filters
+          <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
+            <Button size="small" onClick={handleClearFilters}>
+              Reset Filters
             </Button>
           </Box>
         </Box>
@@ -319,18 +297,16 @@ const StudentListds = () => {
             rowCount={totalRows}
             disableRowSelectionOnClick
             sx={{
-              '& .MuiDataGrid-cell': {
-                padding: '8px',
-              },
               '& .MuiDataGrid-columnHeader': {
-                backgroundColor: '#f5f5f5',
-                fontWeight: 'bold',
+                backgroundColor: '#f1f5f9',
+                fontWeight: 700,
               },
             }}
           />
         </Box>
       </Paper>
     </Container>
+
   );
 };
 

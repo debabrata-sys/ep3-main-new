@@ -153,7 +153,7 @@ const DonationReceiptFormds = () => {
     setFormData({
       ...initialFormState,
       ...receipt,
-      receiptDate: receipt.receiptDate ? new Date(receipt.receiptDate).toISOString().split('T')[0] : receipt.created_at ? new Date(receipt.created_at).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]
+      receiptDate: receipt.receiptDate ? receipt.receiptDate.split('T')[0] : (receipt.createdAt ? receipt.createdAt.split('T')[0] : (receipt.created_at ? receipt.created_at.split('T')[0] : new Date().toISOString().split('T')[0]))
     });
     setSelectedReceipt(receipt);
     setOpenDialog(true);
@@ -174,18 +174,23 @@ const DonationReceiptFormds = () => {
       };
 
       if (dialogMode === 'create') {
-        await ep1.post('/api/v2/createdonationreceiptds', dataToSubmit);
+        const res = await ep1.post('/api/v2/createdonationreceiptds', dataToSubmit);
+        console.log('Create response:', res.data);
         alert('Donation receipt created successfully!');
       } else {
-        await ep1.post('/api/v2/updatedonationreceiptds', { ...dataToSubmit, _id: selectedReceipt._id });
+        const payload = { ...dataToSubmit, _id: selectedReceipt._id };
+        console.log('UPDATE PAYLOAD:', JSON.stringify(payload, null, 2));
+        const res = await ep1.post('/api/v2/updatedonationreceiptds', payload);
+        console.log('Update response:', res.data);
         alert('Donation receipt updated successfully!');
       }
 
       handleCloseDialog();
-      fetchReceipts(startDate, endDate); // Refresh list
+      fetchReceipts(startDate, endDate);
     } catch (error) {
       console.error('Error saving donation receipt:', error);
-      alert('Failed to save donation receipt');
+      const errMsg = error?.response?.data?.message || error?.response?.data?.error || error.message || 'Unknown error';
+      alert('Failed to save: ' + errMsg);
     }
   };
 
@@ -270,7 +275,18 @@ const DonationReceiptFormds = () => {
     addText('DONATION RECEIPT', width - margin - (boxWidth / 2) - 2, margin + 10, 10, 'center', 'bold', [255, 255, 255]);
 
     // Receipt No
-    addText(`Receipt No: ${receipt.receiptNo || '.......'}`, width - margin - 5, margin + 22, 11, 'right', 'normal', [0, 0, 0], 'times');
+    addText(`Receipt No: ${receipt.receiptNo || '.......'}`, width - margin - 5, margin + 18, 11, 'right', 'normal', [0, 0, 0], 'times');
+
+    // Receipt Date
+    const receiptDateStr = receipt.receiptDate ? receipt.receiptDate.split('T')[0] : null;
+    let formattedDate = '';
+    if (receiptDateStr) {
+      formattedDate = receiptDateStr.split('-').reverse().join('/');
+    } else {
+      const fbDate = receipt.createdAt ? new Date(receipt.createdAt) : new Date();
+      formattedDate = `${fbDate.getDate().toString().padStart(2, '0')}/${(fbDate.getMonth() + 1).toString().padStart(2, '0')}/${fbDate.getFullYear()}`;
+    }
+    addText(`Date: ${formattedDate}`, width - margin - 5, margin + 24, 11, 'right', 'normal', [0, 0, 0], 'times');
 
     // Line under Header
     let y = margin + 30;
@@ -413,7 +429,7 @@ const DonationReceiptFormds = () => {
               {receipts.map((receipt) => (
                 <TableRow key={receipt._id}>
                   <TableCell>{receipt.receiptNo || 'N/A'}</TableCell>
-                  <TableCell>{new Date(receipt.createdAt).toLocaleDateString()}</TableCell>
+                  <TableCell>{receipt.receiptDate ? receipt.receiptDate.split('T')[0].split('-').reverse().join('/') : new Date(receipt.createdAt).toLocaleDateString()}</TableCell>
                   <TableCell>{receipt.donorName}</TableCell>
                   <TableCell>{receipt.amountReceived}</TableCell>
                   <TableCell>{receipt.modeOfPayment}</TableCell>

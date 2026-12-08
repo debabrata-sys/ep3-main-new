@@ -49,6 +49,9 @@ function MarksheetGenerationPageds() {
     setFilters({ ...filters, [e.target.name]: e.target.value });
   };
 
+  const normalizeGrade = (grade) =>
+    String(grade || "").trim().toUpperCase() === "F" ? "E" : grade;
+
   const fetchSingleStudent = async () => {
     if (!filters.regno) {
       setMessage({ type: "error", text: "Please enter Registration Number" });
@@ -170,6 +173,22 @@ function MarksheetGenerationPageds() {
       }
     };
 
+    const loadImageAsync = (url) => {
+      const resolvedUrl = String(url || "").trim();
+      return new Promise((resolve) => {
+        if (!resolvedUrl) {
+          resolve(null);
+          return;
+        }
+
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = resolvedUrl;
+      });
+    };
+
     // ==================== PAGE 1: PROFILE PAGE ====================
     
     // GREEN outer border
@@ -201,6 +220,20 @@ function MarksheetGenerationPageds() {
 
     // Photo box
     drawRect(485, 175, 80, 100, { lineWidth: 2 });
+    if (pdfData.profile?.photo) {
+      try {
+        const photoImg = await loadImageAsync(pdfData.profile.photo);
+        if (photoImg) {
+          doc.addImage(photoImg, "JPEG", 486, 176, 78, 98);
+        } else {
+          drawText("Photo", 505, 230, 10);
+        }
+      } catch {
+        drawText("Photo", 505, 230, 10);
+      }
+    } else {
+      drawText("Photo", 505, 230, 10);
+    }
 
     // Horizontal separator
     drawLine(30, 260, 565, 260, 1.5);
@@ -478,7 +511,7 @@ function MarksheetGenerationPageds() {
         subject.term1Enrichment || "-",
         subject.term1MidExam || "-",
         subject.term1Total || "-",
-        subject.term1Grade || "-"
+        normalizeGrade(subject.term1Grade) || "-"
       ];
 
       term1ColWidths.forEach((width, i) => {
@@ -496,7 +529,7 @@ function MarksheetGenerationPageds() {
         subject.term2Enrichment || "-",
         subject.term2AnnualExam || "-",
         subject.term2Total || "-",
-        subject.term2Grade || "-"
+        normalizeGrade(subject.term2Grade) || "-"
       ];
 
       term2ColWidths.forEach((width, i) => {
@@ -548,7 +581,7 @@ function MarksheetGenerationPageds() {
       pdfData.term2TotalMarks || "0",
       pdfData.grandTotal || "0",
       `${pdfData.percentage || "0"}%`,
-      pdfData.overallGrade || "-",
+      normalizeGrade(pdfData.overallGrade) || "-",
       pdfData.rank || "-"
     ];
 

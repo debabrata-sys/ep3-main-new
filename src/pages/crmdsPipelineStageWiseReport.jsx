@@ -7,12 +7,12 @@ import { DataGrid } from "@mui/x-data-grid";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer, Cell, LabelList
 } from "recharts";
-import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import autoTable from "jspdf-autotable";
 import global1 from "./global1.js";
+import { addPdfReportHeader, createReportWorkbook, formatReportDateRange, writeReportWorkbook } from "../utils/crmReportExport.js";
 import FilterAltIcon from '@mui/icons-material/FilterAlt';
 import DownloadIcon from '@mui/icons-material/Download';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
@@ -32,6 +32,10 @@ const CrmdsPipelineStageWiseReport = () => {
   const printRef = useRef();
   const chartRef = useRef();
   const colid = global1.colid;
+  const reportFilters = {
+    "Date Range": formatReportDateRange(startDate, endDate),
+    "Pipeline Stage": pipelineStage === "ALL" ? "All Stages" : pipelineStage
+  };
 
   const loadPipelineStages = async () => {
     try {
@@ -82,18 +86,24 @@ const CrmdsPipelineStageWiseReport = () => {
 
   const exportExcel = () => {
     if (!leads.length) return alert("No data to export");
-    const exportData = leads.map(d => ({
-      "Lead Name": d.name,
-      "Phone": d.phone,
-      "Email": d.email,
-      "Pipeline Stage": d.pipeline_stage,
-      "Counselor": d.assignedto,
-      "Created Date": new Date(d.createdAt).toLocaleDateString()
-    }));
-    const worksheet = XLSX.utils.json_to_sheet(exportData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Pipeline Stage Leads");
-    const buffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+    const headers = ["Lead Name", "Phone", "Email", "Pipeline Stage", "Counsellor", "Created Date"];
+    const rows = leads.map(d => [
+      d.name || "",
+      d.phone || "",
+      d.email || "",
+      d.pipeline_stage || "",
+      d.assignedto || "",
+      d.createdAt ? new Date(d.createdAt).toLocaleDateString("en-IN") : ""
+    ]);
+    const workbook = createReportWorkbook({
+      title: "Pipeline Stage Wise Report",
+      sheetName: "Pipeline Stage Leads",
+      filters: reportFilters,
+      headers,
+      rows,
+      totalRow: [`Total Leads: ${leads.length}`, "", "", "", "", ""]
+    });
+    const buffer = writeReportWorkbook(workbook);
     saveAs(new Blob([buffer], { type: "application/octet-stream" }), "Pipeline_Stage_Report.xlsx");
   };
 
@@ -101,15 +111,9 @@ const CrmdsPipelineStageWiseReport = () => {
     if (!leads.length) return alert("No data to export");
     const pdf = new jsPDF("p", "mm", "a4");
 
-    pdf.setFontSize(22);
-    pdf.setTextColor(88, 28, 135);
-    pdf.text("Pipeline Stage Wise Report", 14, 20);
-    pdf.setFontSize(11);
-    pdf.setTextColor(100, 116, 139);
-    pdf.text(`Generated on: ${new Date().toLocaleString()}`, 14, 28);
-    pdf.text(`Total Leads: ${leads.length}`, 14, 34);
-
-    let currentY = 40;
+    let currentY = addPdfReportHeader(pdf, "Pipeline Stage Wise Report", reportFilters, [88, 28, 135]);
+    pdf.text(`Total Leads: ${leads.length}`, 14, currentY);
+    currentY += 6;
 
     // Chart
     if (chartRef.current) {
@@ -129,8 +133,10 @@ const CrmdsPipelineStageWiseReport = () => {
         startY: currentY + 6,
         head: [["Counsellor", "Total Leads"]],
         body: summary.map(r => [r.counselor, r.total]),
+        foot: [["Total", leads.length]],
         styles: { fontSize: 10, cellPadding: 3 },
         headStyles: { fillColor: [126, 34, 206], textColor: 255 },
+        footStyles: { fillColor: [126, 34, 206], textColor: 255, fontStyle: "bold" },
         alternateRowStyles: { fillColor: [245, 243, 255] },
         margin: { left: 14, right: 14 }
       });
@@ -151,8 +157,10 @@ const CrmdsPipelineStageWiseReport = () => {
         d.assignedto || "",
         new Date(d.createdAt).toLocaleDateString('en-IN')
       ]),
+      foot: [[`Total Leads: ${leads.length}`, "", "", "", "", ""]],
       styles: { fontSize: 8, cellPadding: 2 },
       headStyles: { fillColor: [126, 34, 206], textColor: 255 },
+      footStyles: { fillColor: [126, 34, 206], textColor: 255, fontStyle: "bold" },
       alternateRowStyles: { fillColor: [245, 243, 255] },
       margin: { left: 14, right: 14 }
     });

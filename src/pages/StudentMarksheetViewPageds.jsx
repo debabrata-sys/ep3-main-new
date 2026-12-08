@@ -196,12 +196,17 @@ const StudentMarksheetViewPageds = () => {
   };
 
     const loadImageAsync = (url) => {
+        const resolvedUrl = String(url || '').trim();
         return new Promise((resolve) => {
+            if (!resolvedUrl) {
+                resolve(null);
+                return;
+            }
             const img = new Image();
-            img.crossOrigin = 'Anonymous';
+            img.crossOrigin = 'anonymous';
             img.onload = () => resolve(img);
             img.onerror = () => resolve(null);
-            img.src = url;
+            img.src = resolvedUrl;
         });
     };
 
@@ -370,14 +375,7 @@ const StudentMarksheetViewPageds = () => {
     // Add Photo if available
     if (pdfData.profile && pdfData.profile.photo) {
       try {
-        // Assuming photo is a full URL or base64. 
-        // If it's a relative path, you might need to prepend the backend URL.
-        const photoUrl = pdfData.profile.photo.startsWith('http')
-          ? pdfData.profile.photo
-          : `${ep1.defaults.baseURL}/${pdfData.profile.photo}`;
-
-        // Note: addImage might fail if Cross-Origin issues exist. 
-        // In a real app, you might need to fetch the image as blob/base64 first.
+        const photoUrl = pdfData.profile.photo;
         const photoImg = await loadImageAsync(photoUrl);
         if (photoImg) {
             doc.addImage(photoImg, 'JPEG', 486, 201, 78, 98);

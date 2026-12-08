@@ -65,6 +65,7 @@ const StoreManagerDashboardds2new = () => {
         prshort: 'PU'
     });
     const [configId, setConfigId] = useState(null);
+    const [selectedStoreForConfig, setSelectedStoreForConfig] = useState('global');
 
 
     // Create PR Tab State
@@ -258,11 +259,26 @@ const StoreManagerDashboardds2new = () => {
     };
 
     const handleGeneratePR = async () => {
+        // Fetch store specific config to get the correct prshort prefix
+        let storePrShort = 'PU';
+        if (cart.length > 0 && cart[0].storeid) {
+            try {
+                const res = await ep1.get(`/api/v2/getprconfigds2?colid=${global1.colid}&storeid=${cart[0].storeid}`);
+                if (res.data.data && res.data.data.prshort) {
+                    storePrShort = res.data.data.prshort;
+                } else if (prConfigData.prshort) {
+                    storePrShort = prConfigData.prshort;
+                }
+            } catch (e) {
+                console.error("Error fetching store PR config for prefix", e);
+            }
+        }
+
         // Generate sequential PR Number: {prefix}{YYYY}{MM}{seq}
         const date = new Date();
         const yyyy = date.getFullYear();
         const mm = String(date.getMonth() + 1).padStart(2, '0');
-        const prefix = prConfigData.prshort || 'PU';
+        const prefix = storePrShort;
         const baseCode = `${prefix}-${yyyy}${mm}`;
         // Fetch existing PRs to determine next sequence
         let seq = 1;
@@ -321,22 +337,42 @@ const StoreManagerDashboardds2new = () => {
         }
     };
 
-    const fetchPRConfig = async () => {
+    const fetchPRConfig = async (storeId = selectedStoreForConfig) => {
         try {
-            const response = await ep1.get(`/api/v2/getprconfigds2?colid=${global1.colid}`);
+            const url = (storeId && storeId !== 'global')
+                ? `/api/v2/getprconfigds2?colid=${global1.colid}&storeid=${storeId}`
+                : `/api/v2/getprconfigds2?colid=${global1.colid}`;
+            const response = await ep1.get(url);
             if (response.data.data) {
                 const data = response.data.data;
+                if (storeId && storeId !== 'global' && data.storeid !== storeId) {
+                    setConfigId(null);
+                } else {
+                    setConfigId(data._id);
+                }
                 setPrConfigData({
                     institutionname: data.institutionname || "People's Group",
                     address: data.address || "Karond Bhanpur By Pass Road, Bhopal-462037",
                     phone: data.phone || "+91-0755-4005013",
                     prshort: data.prshort || 'PU'
                 });
-                setConfigId(data._id);
+            } else {
+                setConfigId(null);
+                setPrConfigData({
+                    institutionname: "People's Group",
+                    address: "Karond Bhanpur By Pass Road, Bhopal-462037",
+                    phone: "+91-0755-4005013",
+                    prshort: 'PU'
+                });
             }
         } catch (error) {
             console.error('Error fetching PR Config:', error);
         }
+    };
+
+    const handleStoreConfigChange = (storeId) => {
+        setSelectedStoreForConfig(storeId);
+        fetchPRConfig(storeId);
     };
 
     const handleSaveConfig = async () => {
@@ -347,6 +383,11 @@ const StoreManagerDashboardds2new = () => {
                 user: global1.user,
                 name: global1.name
             };
+            if (selectedStoreForConfig !== 'global') {
+                payload.storeid = selectedStoreForConfig;
+                const storeObj = stores.find(s => s._id === selectedStoreForConfig);
+                if (storeObj) payload.storename = storeObj.storename;
+            }
 
             if (configId) {
                 await ep1.post(`/api/v2/updateprconfigds2?id=${configId}`, payload);
@@ -393,6 +434,8 @@ const StoreManagerDashboardds2new = () => {
             fetchAllItems();
             fetchLocalPurchaseHistory();
             fetchCompletedLocalGRNs();
+        } else if (tabValue === 5) {
+            fetchStores();
         } else if (tabValue === 7) {
             fetchVendorsList();
         } else if (tabValue === 8) {
@@ -805,7 +848,7 @@ const StoreManagerDashboardds2new = () => {
         }
     };
 
-    const handleReprint = (prNumber) => {
+    const handleReprint = async (prNumber) => {
         if (!prNumber) {
             alert("No PR Number found for this record.");
             return;
@@ -817,6 +860,19 @@ const StoreManagerDashboardds2new = () => {
         if (itemsToPrint.length === 0) {
             alert("No items found for this PR.");
             return;
+        }
+
+        // Fetch store specific config
+        let specificConfig = prConfigData;
+        if (itemsToPrint[0].storeid) {
+            try {
+                const res = await ep1.get(`/api/v2/getprconfigds2?colid=${global1.colid}&storeid=${itemsToPrint[0].storeid}`);
+                if (res.data.data) {
+                    specificConfig = res.data.data;
+                }
+            } catch (e) {
+                console.error("Error fetching store specific config for reprint", e);
+            }
         }
 
         setPrintConfig({ prNumber: prNumber });
@@ -831,15 +887,19 @@ const StoreManagerDashboardds2new = () => {
 
         const createdByName = global1.name || global1.user || 'Unknown';
 
+        // Read PR-level remarks from the first item (saved to DB)
+        const savedPRRemarks = itemsToPrint[0]?.prRemarks || '';
+
         root.render(
             <PRTemplate2
                 requestData={{}} // Empty fallback
                 items={itemsToPrint}
                 prNumber={prNumber}
-                instituteName={prConfigData.institutionname}
-                instituteAddress={prConfigData.address}
-                institutePhone={prConfigData.phone}
+                instituteName={specificConfig.institutionname || prConfigData.institutionname}
+                instituteAddress={specificConfig.address || prConfigData.address}
+                institutePhone={specificConfig.phone || prConfigData.phone}
                 createdByName={createdByName}
+                prRemarks={savedPRRemarks}
             />
         );
 
@@ -1220,7 +1280,19 @@ const StoreManagerDashboardds2new = () => {
             const date = new Date();
             const yyyy = date.getFullYear();
             const mm = String(date.getMonth() + 1).padStart(2, '0');
-            const prefix = prConfigData.prshort || 'PU';
+            
+            let prefix = prConfigData.prshort || 'PU';
+            if (row.storeid) {
+                try {
+                    const storeConfigRes = await ep1.get(`/api/v2/getprconfigds2?colid=${global1.colid}&storeid=${row.storeid}`);
+                    if (storeConfigRes.data && storeConfigRes.data.data && storeConfigRes.data.data.prshort) {
+                        prefix = storeConfigRes.data.data.prshort;
+                    }
+                } catch (err) {
+                    console.error("Error fetching store PR config", err);
+                }
+            }
+            
             const baseCode = `${prefix}-${yyyy}${mm}`;
             let seq = 1;
             try {
@@ -1318,7 +1390,7 @@ const StoreManagerDashboardds2new = () => {
                     colDef.valueFormatter = (params) => {
                         if (!params.value) return 'N/A';
                         const date = new Date(params.value);
-                        return isNaN(date.getTime()) ? params.value : date.toLocaleDateString('en-GB');
+                        return isNaN(date.getTime()) ? params.value : date.toLocaleString('en-GB');
                     };
                 }
 
@@ -1383,7 +1455,7 @@ const StoreManagerDashboardds2new = () => {
         { field: 'quantity', headerName: 'Quantity', width: 100 },
         { field: 'storename', headerName: 'Store', width: 150 },
         { field: 'departmentname', headerName: 'Department', width: 150 },
-        { field: 'reqdate', headerName: 'Date', width: 150, valueFormatter: (params) => { const val = params?.value || params; return val ? new Date(val).toLocaleDateString('en-GB') : ''; } },
+        { field: 'reqdate', headerName: 'Date', width: 200, valueFormatter: (params) => { const val = params?.value || params; return val ? new Date(val).toLocaleString('en-GB') : ''; } },
         { field: 'reqstatus', headerName: 'Status', width: 150 },
         {
             field: 'actions',
@@ -1546,6 +1618,21 @@ const StoreManagerDashboardds2new = () => {
                 <Box sx={{ maxWidth: 600, mx: 'auto', mt: 4, p: 3, border: '1px solid #ccc', borderRadius: 2 }}>
                     <Typography variant="h6" gutterBottom>Indent Print Configuration</Typography>
                     <Grid container spacing={3}>
+                        <Grid item xs={12}>
+                            <FormControl fullWidth>
+                                <InputLabel>Select Store for Configuration</InputLabel>
+                                <Select
+                                    value={selectedStoreForConfig}
+                                    onChange={(e) => handleStoreConfigChange(e.target.value)}
+                                    label="Select Store for Configuration"
+                                >
+                                    <MenuItem value="global">Global (Default)</MenuItem>
+                                    {stores.map(store => (
+                                        <MenuItem key={store._id} value={store._id}>{store.storename}</MenuItem>
+                                    ))}
+                                </Select>
+                            </FormControl>
+                        </Grid>
                         <Grid item xs={12}>
                             <TextField
                                 label="Institution Name"
@@ -1768,7 +1855,7 @@ const StoreManagerDashboardds2new = () => {
                             rows={history}
                             columns={[
                                 { field: 'prnumber', headerName: 'Indent Number', width: 200 },
-                                { field: 'reqdate', headerName: 'Date', width: 150, valueFormatter: (params) => new Date(params.value).toLocaleDateString('en-GB') },
+                                { field: 'reqdate', headerName: 'Date', width: 200, valueFormatter: (params) => new Date(params.value).toLocaleString('en-GB') },
                                 { field: 'itemname', headerName: 'Item', width: 200 },
                                 { field: 'quantity', headerName: 'Qty', width: 100 },
                                 { field: 'store', headerName: 'Store', width: 150 },
@@ -1994,7 +2081,7 @@ const StoreManagerDashboardds2new = () => {
                                                 )
                                             },
                                             { field: 'localOrderType', headerName: 'Order Type', width: 130 },
-                                            { field: 'createdAt', headerName: 'Date', width: 120, valueFormatter: (params) => new Date(params.value).toLocaleDateString('en-GB') }
+                                            { field: 'createdAt', headerName: 'Date', width: 200, valueFormatter: (params) => new Date(params.value).toLocaleString('en-GB') }
                                         ]}
                                     />
                                 </Box>
@@ -2126,7 +2213,7 @@ const StoreManagerDashboardds2new = () => {
                                                 const val = params.value;
                                                 if (!val) return 'N/A';
                                                 const date = new Date(val);
-                                                return isNaN(date.getTime()) ? 'N/A' : date.toLocaleDateString('en-GB');
+                                                return isNaN(date.getTime()) ? 'N/A' : date.toLocaleString('en-GB');
                                             }
                                         },
                                         {
@@ -2377,7 +2464,7 @@ const StoreManagerDashboardds2new = () => {
                         { field: 'vendorName', headerName: 'Vendor', width: 150 },
                         { field: 'vehicleNo', headerName: 'Vehicle', width: 110 },
                         { field: 'deliveryPersonName', headerName: 'Delivery Person', width: 140 },
-                        { field: 'createdAt', headerName: 'Date', width: 100, valueFormatter: (params) => { const val = params.value; if (!val) return 'N/A'; const date = new Date(val); return isNaN(date.getTime()) ? 'N/A' : date.toLocaleDateString('en-GB'); } },
+                        { field: 'createdAt', headerName: 'Date', width: 200, valueFormatter: (params) => { const val = params.value; if (!val) return 'N/A'; const date = new Date(val); return isNaN(date.getTime()) ? 'N/A' : date.toLocaleString('en-GB'); } },
                         { field: 'actions', headerName: 'Action', width: 130, renderCell: (p) => <Button variant="contained" size="small" onClick={() => handleOpenGRNModal(p.row)}>Create GRN</Button> }
                     ];
                     const grnColumns = [
@@ -2386,7 +2473,7 @@ const StoreManagerDashboardds2new = () => {
                         { field: 'poid', headerName: 'PO ID', width: 130 },
                         { field: 'vendorName', headerName: 'Vendor', width: 150 },
                         { field: 'status', headerName: 'Status', width: 120 },
-                        { field: 'grnDate', headerName: 'GRN Date', width: 100, valueFormatter: (params) => { const val = params.value; if (!val) return 'N/A'; const date = new Date(val); return isNaN(date.getTime()) ? 'N/A' : date.toLocaleDateString('en-GB'); } },
+                        { field: 'grnDate', headerName: 'GRN Date', width: 200, valueFormatter: (params) => { const val = params.value; if (!val) return 'N/A'; const date = new Date(val); return isNaN(date.getTime()) ? 'N/A' : date.toLocaleString('en-GB'); } },
                         { field: 'actions', headerName: 'Actions', width: 120, renderCell: (p) => <Button size="small" variant="outlined" onClick={() => handlePrintGRN(p.row)}>Print GRN</Button> }
                     ];
 

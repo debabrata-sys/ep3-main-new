@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
 import {
     Container, Typography, Paper, Grid, TextField, Button, Table, TableBody,
     TableCell, TableContainer, TableHead, TableRow, MenuItem, Box, CircularProgress
@@ -9,6 +8,13 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import ep1 from '../api/ep1';
+import global1 from './global1';
+
+const getActiveColid = () => (
+    sessionStorage.getItem('colid') ||
+    localStorage.getItem('colid') ||
+    global1.colid
+);
 
 const RankReportds = () => {
     const { enqueueSnackbar } = useSnackbar();
@@ -26,45 +32,63 @@ const RankReportds = () => {
     const [reportData, setReportData] = useState([]);
     const [loading, setLoading] = useState(false);
 
-    const colid = sessionStorage.getItem('colid');
-
     useEffect(() => {
-        fetchMetadata();
-    }, []);
-
-    const fetchMetadata = async () => {
-        try {
-            // Fetch distinct academic years, semesters from existing API
-            // Using the new API created for class 9 marks to get distinct years/semesters
-            // Or we can just use class list API. For now, assuming basic dropdown fetch or static options.
-            const res = await ep1.get(`/api/v2/getdistinctsemestersandyears9ds?colid=${colid}`);
-            if (res.data && res.data.success) {
-                setAcademicYears(res.data.admissionyears || []);
-                setSemesters(res.data.semesters || []);
-                setSections(res.data.sections || []);
+        const fetchMetadata = async () => {
+            const activeColid = getActiveColid();
+            if (!activeColid) {
+                enqueueSnackbar("College id not found. Please login again.", { variant: 'warning' });
+                return;
             }
 
-        } catch (error) {
-            console.error("Error fetching metadata:", error);
-            enqueueSnackbar("Failed to load filter options", { variant: 'error' });
-        }
-    };
+            try {
+                const res = await ep1.get(`/api/v2/getdistinctsemestersandyears9ds`, {
+                    params: { colid: activeColid }
+                });
+                if (res.data && res.data.success) {
+                    const years = res.data.admissionyears || [];
+                    const semesterOptions = res.data.semesters || [];
+                    const sectionOptions = res.data.sections || [];
+
+                    setAcademicYears(years);
+                    setSemesters(semesterOptions);
+                    setSections(sectionOptions);
+                    setSelectedYear(prev => prev || years[0] || '');
+                    setSelectedSemester(prev => prev || semesterOptions[0] || '');
+                    setSelectedSection(prev => sectionOptions.includes(prev) ? prev : '');
+                }
+
+            } catch (error) {
+                console.error("Error fetching metadata:", error);
+                enqueueSnackbar("Failed to load filter options", { variant: 'error' });
+            }
+        };
+
+        fetchMetadata();
+    }, [enqueueSnackbar]);
 
     const handleGenerateReport = async () => {
-        if (!selectedYear || !selectedSemester || !selectedSection) {
-            enqueueSnackbar('Please select Year, Class/Semester, and Section', { variant: 'warning' });
+        const activeColid = getActiveColid();
+        if (!activeColid) {
+            enqueueSnackbar("College id not found. Please login again.", { variant: 'warning' });
+            return;
+        }
+
+        if (!selectedYear || !selectedSemester) {
+            enqueueSnackbar('Please select Year and Class/Semester', { variant: 'warning' });
             return;
         }
 
         setLoading(true);
         try {
+            const params = {
+                colid: activeColid,
+                academicyear: selectedYear,
+                semester: selectedSemester
+            };
+            if (selectedSection) params.section = selectedSection;
+
             const res = await ep1.get(`/api/v2/getrankreportds`, {
-                params: {
-                    colid,
-                    academicyear: selectedYear,
-                    semester: selectedSemester,
-                    section: selectedSection
-                }
+                params
             });
 
             if (res.data.success) {
@@ -85,29 +109,32 @@ const RankReportds = () => {
 
     const handleDownloadExcel = () => {
         if (reportData.length === 0) return;
+        const sectionLabel = selectedSection || 'All Sections';
         const ws = XLSX.utils.json_to_sheet(reportData.map(row => ({
             'Rank': row.rank,
             'Roll No': row.rollno,
             'Admission No': row.admissionno,
             'Name': row.name,
+            'Section': row.section || '-',
             'Total Marks': row.total,
             'Percentage': row.percentage
         })));
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "Rank Report");
-        XLSX.writeFile(wb, `Rank_Report_${selectedSemester}_${selectedSection}_${selectedYear}.xlsx`);
+        XLSX.writeFile(wb, `Rank_Report_${selectedSemester}_${sectionLabel}_${selectedYear}.xlsx`);
     };
 
     const handleDownloadPDF = () => {
         if (reportData.length === 0) return;
 
         const doc = new jsPDF();
+        const sectionLabel = selectedSection || 'All Sections';
         doc.setFontSize(18);
         doc.text("Rank Report", 14, 22);
         doc.setFontSize(11);
-        doc.text(`Academic Year: ${selectedYear} | Class: ${selectedSemester} | Section: ${selectedSection}`, 14, 30);
+        doc.text(`Academic Year: ${selectedYear} | Class: ${selectedSemester} | Section: ${sectionLabel}`, 14, 30);
 
-        const tableColumn = ["Rank", "Roll No", "Admission No", "Name", "Total Marks", "Percentage"];
+        const tableColumn = ["Rank", "Roll No", "Admission No", "Name", "Section", "Total Marks", "Percentage"];
         const tableRows = [];
 
         reportData.forEach(row => {
@@ -116,6 +143,7 @@ const RankReportds = () => {
                 row.rollno || '-',
                 row.admissionno,
                 row.name,
+                row.section || '-',
                 row.total,
                 row.percentage
             ];
@@ -128,7 +156,7 @@ const RankReportds = () => {
             startY: 35,
         });
 
-        doc.save(`Rank_Report_${selectedSemester}_${selectedSection}_${selectedYear}.pdf`);
+        doc.save(`Rank_Report_${selectedSemester}_${sectionLabel}_${selectedYear}.pdf`);
     };
 
     return (
@@ -169,10 +197,11 @@ const RankReportds = () => {
                         <TextField
                             select
                             fullWidth
-                            label="Section"
+                            label="Section (Optional)"
                             value={selectedSection}
                             onChange={(e) => setSelectedSection(e.target.value)}
                         >
+                            <MenuItem value="">All Sections</MenuItem>
                             {sections.map(sec => (
                                 <MenuItem key={sec} value={sec}>{sec}</MenuItem>
                             ))}
@@ -214,6 +243,7 @@ const RankReportds = () => {
                                     <TableCell><strong>Roll No</strong></TableCell>
                                     <TableCell><strong>Admission No</strong></TableCell>
                                     <TableCell><strong>Name</strong></TableCell>
+                                    <TableCell><strong>Section</strong></TableCell>
                                     <TableCell><strong>Total Marks</strong></TableCell>
                                     <TableCell><strong>Percentage</strong></TableCell>
                                 </TableRow>
@@ -225,6 +255,7 @@ const RankReportds = () => {
                                         <TableCell>{row.rollno || '-'}</TableCell>
                                         <TableCell>{row.admissionno}</TableCell>
                                         <TableCell>{row.name}</TableCell>
+                                        <TableCell>{row.section || '-'}</TableCell>
                                         <TableCell>{row.total}</TableCell>
                                         <TableCell>{row.percentage}</TableCell>
                                     </TableRow>

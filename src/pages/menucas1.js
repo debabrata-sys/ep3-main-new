@@ -64,6 +64,7 @@ import { menuitemssubcounselor } from './menusubcounselor';
 import { menuit } from './menuit';
 import { menuitemsallold } from './menuallold';
 import { menuitemscampuscounselor } from './menucampuscounselor';
+import { menudefault } from './menudefault';
 const getlink = () => {
   return '/eventlistwithcolid/' + global1.colid;
 }
@@ -117,6 +118,7 @@ export function mainListItems({ open }) {
   const getitems = () => {
 
     var role1 = global1.role;
+    const normalizedRole = String(role1 || '').trim().toLowerCase();
 
     if (role1 == 'Faculty') {
       return (
@@ -158,7 +160,7 @@ export function mainListItems({ open }) {
         </div>
       )
 
-    } else if (role1 == 'CRM') {
+    } else if (normalizedRole === 'crm') {
       return (
         <div>
           {menuitemscrm()}
@@ -301,6 +303,12 @@ export function mainListItems({ open }) {
       return (
         <div>
           {menuitemscampuscounselor()}
+        </div>
+      )
+    } else {
+      return (
+        <div>
+          {menudefault()}
         </div>
       )
     }

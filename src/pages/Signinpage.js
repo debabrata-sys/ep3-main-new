@@ -1,5 +1,5 @@
 import React, { useState, useRef, useContext, useEffect } from 'react';
-import { TextField, Button, Grid, Typography, Box, IconButton, InputAdornment } from '@mui/material';
+import { TextField, Button, Grid, Typography, Box, IconButton, InputAdornment, Alert } from '@mui/material';
 import GoogleIcon from '@mui/icons-material/Google';
 import FacebookIcon from '@mui/icons-material/Facebook';
 import Visibility from '@mui/icons-material/Visibility';
@@ -15,6 +15,7 @@ const Signup = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState('');
 
   const handleClickShowPassword = () => setShowPassword((show) => !show);
 
@@ -28,21 +29,29 @@ const Signup = () => {
     const username = email;
 
     if (!username || !password) {
-      alert('Please enter username and password');
+      setLoginError('Please enter both username and password.');
       return;
     }
 
-    const response = await ep1.get('/api/v1/loginapi', {
-      params: {
-        email: username.toLowerCase(),
-        password: password
+    let response;
+    try {
+      response = await ep1.get('/api/v1/loginapi', {
+        params: {
+          email: username.toLowerCase(),
+          password: password
 
-      }
-    });
+        }
+      });
+    } catch (err) {
+      console.error('Login failed', err);
+      setLoginError(err.response?.data?.message || err.response?.data?.error || 'Login failed. Please check your connection and try again.');
+      return;
+    }
     //alert(response.data);
     console.log(response.data);
 
     if (response.data.status == "Success") {
+      setLoginError('');
       const user = response.data.user;
       const name = response.data.name;
       const colid = response.data.colid;
@@ -51,7 +60,7 @@ const Signup = () => {
       const statuslog = parseInt(response.data.statuslog);
 
       if (statuslog == 0) {
-        alert('Access is not yet activated. Please click on welcome email from reminder@epaathsala.com');
+        setLoginError('Access is not yet activated. Please click the welcome email from reminder@epaathsala.com.');
         return;
       }
       // localStorage.setItem('user', user);
@@ -84,7 +93,7 @@ const Signup = () => {
       //alert(diff);
       //console.log(diffDays);
       if (diff < 1) {
-        alert('Your access expired. Please renew.');
+        setLoginError('Your access has expired. Please renew to continue.');
         navigate('/signinpay')
         return;
       }
@@ -122,7 +131,7 @@ const Signup = () => {
       }
       if (status1 == 'Blocked') {
         // return <Navigate to="/noaccess" />;
-        alert('Access is suspended.')
+        setLoginError('Access is suspended. Please contact your administrator.')
         return;
 
       }
@@ -224,7 +233,7 @@ const Signup = () => {
       } else if (response.data.role === "PE" || response.data.role === "SPE") {
         navigate("/role/oe-dashboard2")
       } else if (response.data.role === "Store") {
-        navigate("/role/storemanagerdashboardds2new")
+        navigate("/role/store-manager-dashboard2")
       } else if (response.data.role === "Quality") {
         navigate("/role/quality-inspector2")
       } else if (response.data.role === "HOI") {
@@ -233,6 +242,8 @@ const Signup = () => {
         navigate("/role/ahoi");
       } else if (response.data.role === "AO") {
         navigate("/faculty-create-request2");
+      } else if (response.data.role === 'CRM') {
+        navigate('/crm-analytics-dashboard');
       } else {
         //navigate('/dashmmfaccourses');
         navigate('/dashdashfacnew');
@@ -240,7 +251,7 @@ const Signup = () => {
       }
     }
     else {
-      alert('Invalid Username or Password. Please try again.');
+      setLoginError(response.data?.message || response.data?.error || 'Invalid username or password. Please try again.');
       //setTerm2('Invalid Username or Password. Please try again.');
     }
 
@@ -325,6 +336,11 @@ const Signup = () => {
             </Typography> */}
             <form>
               <Grid container spacing={2}>
+                {loginError && (
+                  <Grid item xs={12}>
+                    <Alert severity="error">{loginError}</Alert>
+                  </Grid>
+                )}
                 {/* <Grid item xs={12}>
                   <TextField
                     fullWidth

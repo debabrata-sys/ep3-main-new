@@ -7,12 +7,12 @@ import { DataGrid } from "@mui/x-data-grid";
 import {
     BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer, Cell, LabelList
 } from "recharts";
-import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import autoTable from "jspdf-autotable";
 import global1 from "./global1.js";
+import { addPdfReportHeader, createReportWorkbook, formatReportDateRange, writeReportWorkbook } from "../utils/crmReportExport.js";
 import PeopleIcon from '@mui/icons-material/People';
 import DownloadIcon from '@mui/icons-material/Download';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
@@ -30,6 +30,10 @@ const CrmdsCounsellorWiseLeadsReport = () => {
     const printRef = useRef();
     const chartRef = useRef();
     const colid = global1.colid;
+    const reportFilters = {
+        "Date Range": formatReportDateRange(startDate, endDate),
+        "Counsellor": counselor === "ALL" ? "All Counsellors" : counselor
+    };
 
     useEffect(() => {
         loadCounsellors();
@@ -81,18 +85,24 @@ const CrmdsCounsellorWiseLeadsReport = () => {
 
     const exportExcel = () => {
         if (!leads.length) return alert("No data to export");
-        const exportData = leads.map(d => ({
-            "Counselor": d.assignedto,
-            "Lead Name": d.name,
-            "Phone": d.phone,
-            "Email": d.email,
-            "Pipeline Stage": d.pipeline_stage,
-            "Created Date": new Date(d.createdAt).toLocaleDateString()
-        }));
-        const worksheet = XLSX.utils.json_to_sheet(exportData);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "Counselor_Leads");
-        const buffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+        const headers = ["Counsellor", "Lead Name", "Phone", "Email", "Pipeline Stage", "Created Date"];
+        const rows = leads.map(d => [
+            d.assignedto || "",
+            d.name || "",
+            d.phone || "",
+            d.email || "",
+            d.pipeline_stage || "",
+            d.createdAt ? new Date(d.createdAt).toLocaleDateString("en-IN") : ""
+        ]);
+        const workbook = createReportWorkbook({
+            title: "Counsellor Wise Leads Report",
+            sheetName: "Counsellor Leads",
+            filters: reportFilters,
+            headers,
+            rows,
+            totalRow: [`Total Leads: ${leads.length}`, "", "", "", "", ""]
+        });
+        const buffer = writeReportWorkbook(workbook);
         saveAs(new Blob([buffer], { type: "application/octet-stream" }), "Counsellor_Wise_Leads.xlsx");
     };
 
@@ -100,16 +110,9 @@ const CrmdsCounsellorWiseLeadsReport = () => {
         if (!leads.length) return alert("No data to export");
         const pdf = new jsPDF("p", "mm", "a4");
 
-        // Title
-        pdf.setFontSize(22);
-        pdf.setTextColor(30, 58, 138);
-        pdf.text("Counsellor Wise Leads Report", 14, 20);
-        pdf.setFontSize(11);
-        pdf.setTextColor(100, 116, 139);
-        pdf.text(`Generated on: ${new Date().toLocaleString()}`, 14, 28);
-        pdf.text(`Total Leads: ${leads.length}`, 14, 34);
-
-        let currentY = 40;
+        let currentY = addPdfReportHeader(pdf, "Counsellor Wise Leads Report", reportFilters, [30, 58, 138]);
+        pdf.text(`Total Leads: ${leads.length}`, 14, currentY);
+        currentY += 6;
 
         // Chart
         if (chartRef.current) {
@@ -130,8 +133,10 @@ const CrmdsCounsellorWiseLeadsReport = () => {
                 startY: currentY + 6,
                 head: [["Counsellor", "Total Leads"]],
                 body: summary.map(r => [r.counselor, r.totalLeads]),
+                foot: [["Total", leads.length]],
                 styles: { fontSize: 10, cellPadding: 3 },
                 headStyles: { fillColor: [67, 56, 202], textColor: 255 },
+                footStyles: { fillColor: [67, 56, 202], textColor: 255, fontStyle: "bold" },
                 alternateRowStyles: { fillColor: [241, 245, 249] },
                 margin: { left: 14, right: 14 }
             });
@@ -153,8 +158,10 @@ const CrmdsCounsellorWiseLeadsReport = () => {
                 d.pipeline_stage || "",
                 new Date(d.createdAt).toLocaleDateString('en-IN')
             ]),
+            foot: [[`Total Leads: ${leads.length}`, "", "", "", "", ""]],
             styles: { fontSize: 8, cellPadding: 2 },
             headStyles: { fillColor: [67, 56, 202], textColor: 255 },
+            footStyles: { fillColor: [67, 56, 202], textColor: 255, fontStyle: "bold" },
             alternateRowStyles: { fillColor: [241, 245, 249] },
             margin: { left: 14, right: 14 }
         });

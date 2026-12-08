@@ -43,7 +43,6 @@ import {
   GridToolbarContainer,
   GridToolbarColumnsButton,
   GridToolbarFilterButton,
-  GridToolbarExport,
   GridToolbarDensitySelector,
   GridToolbarQuickFilter,
 } from "@mui/x-data-grid";
@@ -52,19 +51,190 @@ import dayjs from "dayjs";
 import ep1 from "../api/ep1";
 import global1 from "./global1";
 import AddLeadsDSBulk from "./AddLeadsDSBulk";
-import { CloudUpload as BulkUploadIcon } from "@mui/icons-material";
+import { CloudUpload as BulkUploadIcon, FileDownload as FileDownloadIcon } from "@mui/icons-material";
+import * as XLSX from 'xlsx';
 
-const CustomToolbar = () => {
+const CustomToolbar = ({ onExportAll, exportLoading }) => {
   return (
     <GridToolbarContainer>
       <GridToolbarColumnsButton />
       <GridToolbarFilterButton />
       <GridToolbarDensitySelector />
-      {(global1.role === 'Admin' || global1.role === 'All' || global1.role === 'CRM') && <GridToolbarExport />}
+      {(global1.role === 'Admin' || global1.role === 'All' || global1.role === 'CRM') && (
+        <Button
+          startIcon={exportLoading ? <CircularProgress size={20} /> : <FileDownloadIcon />}
+          onClick={onExportAll}
+          disabled={exportLoading}
+          sx={{ textTransform: 'none', fontWeight: 600 }}
+        >
+          {exportLoading ? 'Exporting...' : 'Export All'}
+        </Button>
+      )}
       <Box sx={{ flexGrow: 1 }} />
       <GridToolbarQuickFilter debounceMs={500} />
     </GridToolbarContainer>
   );
+};
+
+const EXPORT_FIELD_DEFINITIONS = [
+  ["_id", "Lead ID"],
+  ["name", "Name"],
+  ["user", "Created By"],
+  ["colid", "College ID"],
+  ["phone", "Phone"],
+  ["email", "Email"],
+  ["gender", "Gender"],
+  ["address", "Address"],
+  ["city", "City"],
+  ["state", "State"],
+  ["country", "Country"],
+  ["pin", "PIN"],
+  ["qualification", "Qualification"],
+  ["passout_year", "Passout Year"],
+  ["category", "Category"],
+  ["course_interested", "Course Interested"],
+  ["preferred_mode", "Preferred Mode"],
+  ["expected_admission_year", "Expected Admission Year"],
+  ["institution", "Institution"],
+  ["program_type", "Program Type"],
+  ["program", "Program"],
+  ["scores_10th", "10th Scores"],
+  ["scores_12th", "12th Scores"],
+  ["budget", "Budget"],
+  ["scholarship_interest", "Scholarship Interest"],
+  ["source", "Source"],
+  ["form_url", "Form URL"],
+  ["source_campaign_id", "Source Campaign ID"],
+  ["utm_source", "UTM Source"],
+  ["utm_medium", "UTM Medium"],
+  ["utm_campaign", "UTM Campaign"],
+  ["landing_page_url", "Landing Page URL"],
+  ["landing_page_slug", "Landing Page Slug"],
+  ["sourceemp", "Source Employee"],
+  ["lead_score", "Lead Score"],
+  ["lead_temperature", "Lead Temperature"],
+  ["assignedto", "Assigned To"],
+  ["assigned_date", "Assigned Date"],
+  ["reassignment_count", "Reassignment Count"],
+  ["pipeline_stage", "Pipeline Stage"],
+  ["leadstatus", "Outcome"],
+  ["lost_reason", "Lost Reason"],
+  ["leadtype", "Lead Type"],
+  ["last_contact_date", "Last Contact Date"],
+  ["followupdate", "Follow-up Date"],
+  ["next_followup_date", "Next Follow-up Date"],
+  ["fcomments", "Follow-up Comments"],
+  ["campus_visit_date", "Campus Visit Date"],
+  ["campus_visit_completed", "Campus Visit Completed"],
+  ["counselling_session_booked", "Counselling Session Booked"],
+  ["documents_uploaded", "Documents Uploaded"],
+  ["marksheet_10th_url", "10th Marksheet URL"],
+  ["marksheet_12th_url", "12th Marksheet URL"],
+  ["application_form_sent", "Application Form Sent"],
+  ["application_form_sent_date", "Application Form Sent Date"],
+  ["application_submitted", "Application Submitted"],
+  ["application_submitted_date", "Application Submitted Date"],
+  ["enrolled_drip_campaign", "Enrolled Drip Campaign"],
+  ["drip_campaign_status", "Drip Campaign Status"],
+  ["brochure_downloaded", "Brochure Downloaded"],
+  ["fee_details_requested", "Fee Details Requested"],
+  ["lead", "Lead"],
+  ["company", "Company"],
+  ["designation", "Designation"],
+  ["year", "Year"],
+  ["product", "Product"],
+  ["amount", "Amount"],
+  ["status1", "Status"],
+  ["comments", "Comments"],
+  ["provissionalfeepaid", "Provisional Fee Paid"],
+  ["countercounserloername", "Counter Counselor Name"],
+  ["countercounserloeremail", "Counter Counselor Email"],
+  ["dateofvisit", "Date of Visit"],
+  ["location", "Location"],
+  ["subcounsellorname", "Sub-Counselor Name"],
+  ["subcounselloremail", "Sub-Counselor Email"],
+  ["attendentstatus", "Attendant Status"],
+  ["attendername", "Attender Name"],
+  ["attenderemail", "Attender Email"],
+  ["board10th", "10th Board"],
+  ["school10th", "10th School"],
+  ["stream10th", "10th Stream"],
+  ["yearofpassing10th", "10th Year of Passing"],
+  ["percentage10th", "10th %"],
+  ["board12th", "12th Board"],
+  ["school12th", "12th School"],
+  ["stream12th", "12th Stream"],
+  ["yearofpassing12th", "12th Year of Passing"],
+  ["percentage12th", "12th %"],
+  ["universityug", "UG University"],
+  ["collegeug", "UG College"],
+  ["streamug", "UG Stream"],
+  ["yearofpassingug", "UG Year of Passing"],
+  ["cgpaug", "UG CGPA"],
+  ["fathername", "Father's/Guardian's Name"],
+  ["fathercontactno", "Father's/Guardian's Contact"],
+  ["counselor_attendentstatus", "Counselor Attendant Status"],
+  ["createdAt", "Created At"],
+  ["updatedAt", "Last Updated"],
+];
+
+const EXCLUDED_EXPORT_KEYS = new Set(["__v", "custom_fields"]);
+
+const EXPORT_FIELD_ALIASES = {
+  percentage10th: ["percentage10th", "scores_10th", "tenth_percentage", "percentage_10th", "class10percentage", "class_10_percentage"],
+  percentage12th: ["percentage12th", "scores_12th", "twelfth_percentage", "percentage_12th", "class12percentage", "class_12_percentage"],
+  yearofpassing10th: ["yearofpassing10th", "year_of_passing_10th", "passingyear10th", "class10passingyear"],
+  yearofpassing12th: ["yearofpassing12th", "year_of_passing_12th", "passingyear12th", "class12passingyear"],
+};
+
+const getExportFieldValue = (lead, key) => {
+  const keys = EXPORT_FIELD_ALIASES[key] || [key];
+  const matchedKey = keys.find((fieldKey) => lead[fieldKey] !== undefined && lead[fieldKey] !== null && lead[fieldKey] !== "");
+  return matchedKey ? lead[matchedKey] : "";
+};
+
+const formatExportValue = (value) => {
+  if (value === undefined || value === null) return "";
+  if (value instanceof Date) return dayjs(value).format("DD-MM-YYYY HH:mm");
+  if (typeof value === "string" && dayjs(value).isValid() && /^\d{4}-\d{2}-\d{2}T/.test(value)) {
+    return dayjs(value).format("DD-MM-YYYY HH:mm");
+  }
+  if (Array.isArray(value) || typeof value === "object") {
+    return JSON.stringify(value);
+  }
+  return value;
+};
+
+const toTitleCaseLabel = (key) =>
+  key
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+
+const buildExportRow = (lead) => {
+  const row = {};
+  const exportedKeys = new Set();
+
+  EXPORT_FIELD_DEFINITIONS.forEach(([key, label]) => {
+    row[label] = formatExportValue(getExportFieldValue(lead, key));
+    exportedKeys.add(key);
+    (EXPORT_FIELD_ALIASES[key] || []).forEach((aliasKey) => exportedKeys.add(aliasKey));
+  });
+
+  Object.keys(lead).forEach((key) => {
+    if (!exportedKeys.has(key) && !EXCLUDED_EXPORT_KEYS.has(key)) {
+      row[toTitleCaseLabel(key)] = formatExportValue(lead[key]);
+    }
+  });
+
+  if (Array.isArray(lead.custom_fields)) {
+    lead.custom_fields.forEach((field) => {
+      if (field.field_name) {
+        row[field.field_name] = formatExportValue(field.field_value);
+      }
+    });
+  }
+
+  return row;
 };
 
 const Leadsdsadmin = () => {
@@ -86,6 +256,10 @@ const Leadsdsadmin = () => {
     page: 0,
   });
   const [totalRows, setTotalRows] = useState(0);
+  const [filterModel, setFilterModel] = useState({
+    items: [],
+    linkOperator: 'and'
+  });
 
   const [filters, setFilters] = useState({
     pipeline_stage: "All",
@@ -110,6 +284,7 @@ const Leadsdsadmin = () => {
   // State for manual counselor assignment
   const [counselorOptions, setCounselorOptions] = useState([]);
   const [counselorLoading, setCounselorLoading] = useState(false);
+  const [exportLoading, setExportLoading] = useState(false);
 
   // State for cascading dropdowns
   const [institutions, setInstitutions] = useState([]);
@@ -244,7 +419,39 @@ const Leadsdsadmin = () => {
     fetchInstitutions();
     fetchPipelineStages();
     fetchOutcomes();
-  }, []);
+  }, [filterModel]);
+
+  const handleExportAll = async () => {
+    setExportLoading(true);
+    try {
+      const params = {
+        colid: global1.colid,
+        user: global1.user,
+        role: global1.role,
+        ...filters,
+        filterModel: JSON.stringify(filterModel),
+        isExport: true
+      };
+      const res = await ep1.get("/api/v2/getallleadsadmin", { params });
+
+      if (res.data.success && res.data.data.length > 0) {
+        const dataToExport = res.data.data.map(buildExportRow);
+
+        const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Leads");
+        XLSX.writeFile(workbook, `Leads_All_Export_${dayjs().format("YYYY-MM-DD_HHmm")}.xlsx`);
+        showSnackbar("Export successful", "success");
+      } else {
+        showSnackbar("No data found to export", "warning");
+      }
+    } catch (err) {
+      console.error("Export error:", err);
+      showSnackbar("Failed to export data", "error");
+    } finally {
+      setExportLoading(false);
+    }
+  };
 
   const fetchPipelineStages = async () => {
     try {
@@ -280,6 +487,7 @@ const Leadsdsadmin = () => {
         user: global1.user,
         role: global1.role,
         ...filters,
+        filterModel: JSON.stringify(filterModel),
         page: page + 1,
         pageSize: pageSize
       };
@@ -546,7 +754,7 @@ const Leadsdsadmin = () => {
     if (window.confirm(`Are you sure you want to delete lead: ${lead.name}?`)) {
       try {
         await ep1.get(`/api/v2/deleteleadds/${lead._id}`, {
-          params: { user: global1.user },
+          params: { user: global1.user, role: global1.role },
         });
         showSnackbar("Lead deleted successfully", "success");
         fetchLeads(paginationModel.page, paginationModel.pageSize);
@@ -1084,6 +1292,13 @@ const Leadsdsadmin = () => {
             setPaginationModel(newModel);
             fetchLeads(newModel.page, newModel.pageSize);
           }}
+          filterMode="server"
+          filterModel={filterModel}
+          onFilterModelChange={(newModel) => {
+            setFilterModel(newModel);
+            setPaginationModel(prev => ({ ...prev, page: 0 }));
+            // fetchLeads will be triggered by useEffect
+          }}
           pageSizeOptions={[5, 10, 25, 50, 100]}
           disableVirtualization
           disableRowSelectionOnClick
@@ -1094,6 +1309,12 @@ const Leadsdsadmin = () => {
             showSnackbar("Failed to update row", "error");
           }}
           slots={{ toolbar: CustomToolbar }}
+          slotProps={{
+            toolbar: {
+              onExportAll: handleExportAll,
+              exportLoading: exportLoading
+            }
+          }}
           sx={{
             border: "none",
             "& .MuiDataGrid-columnHeaders": {

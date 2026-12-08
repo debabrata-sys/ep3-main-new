@@ -139,12 +139,17 @@ const StudentMarksheetViewPage11ds = () => {
     };
 
     const loadImageAsync = (url) => {
+        const resolvedUrl = String(url || '').trim();
         return new Promise((resolve) => {
+            if (!resolvedUrl) {
+                resolve(null);
+                return;
+            }
             const img = new Image();
-            img.crossOrigin = 'Anonymous';
+            img.crossOrigin = 'anonymous';
             img.onload = () => resolve(img);
             img.onerror = () => resolve(null);
-            img.src = url;
+            img.src = resolvedUrl;
         });
     };
 
@@ -189,15 +194,38 @@ const StudentMarksheetViewPage11ds = () => {
         // Helper to format date dd/mm/yyyy
         const formatDate = (dateString, includeDay = false) => {
             if (!dateString) return "";
-            const date = new Date(dateString);
-            if (isNaN(date.getTime())) return dateString; // Return as is if invalid
-            const day = String(date.getDate()).padStart(2, '0');
-            const month = String(date.getMonth() + 1).padStart(2, '0');
-            const year = date.getFullYear();
+            const parseDateParts = (value) => {
+                const text = String(value).trim();
+                const ymdMatch = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+                if (ymdMatch) {
+                    return { year: Number(ymdMatch[1]), month: Number(ymdMatch[2]), day: Number(ymdMatch[3]) };
+                }
+                const dmyMatch = text.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+                if (dmyMatch) {
+                    return { year: Number(dmyMatch[3]), month: Number(dmyMatch[2]), day: Number(dmyMatch[1]) };
+                }
+                const parsed = new Date(text);
+                if (isNaN(parsed.getTime())) return null;
+                return { year: parsed.getFullYear(), month: parsed.getMonth() + 1, day: parsed.getDate() };
+            };
+
+            const parts = parseDateParts(dateString);
+            if (!parts) return dateString;
+            const localDate = new Date(parts.year, parts.month - 1, parts.day);
+            if (
+                localDate.getFullYear() !== parts.year ||
+                localDate.getMonth() !== parts.month - 1 ||
+                localDate.getDate() !== parts.day
+            ) {
+                return dateString;
+            }
+            const day = String(parts.day).padStart(2, '0');
+            const month = String(parts.month).padStart(2, '0');
+            const year = parts.year;
 
             if (includeDay) {
                 const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-                const dayName = daysOfWeek[date.getDay()];
+                const dayName = daysOfWeek[localDate.getDay()];
                 return `${day}/${month}/${year}, ${dayName}`;
             }
             return `${day}/${month}/${year}`;
@@ -389,7 +417,7 @@ const StudentMarksheetViewPage11ds = () => {
         drawRect(450, 150, 100, 120, { lineWidth: 1 });
         if (data.profile?.photo) {
             try {
-                const photoUrl = data.profile.photo.startsWith('http') ? data.profile.photo : `${ep1.defaults.baseURL}/${schoolConfig?.logolink || data.profile.photo}`;
+                const photoUrl = data.profile.photo;
                 const photoImg = await loadImageAsync(photoUrl);
                 if (photoImg) {
                     doc.addImage(photoImg, 'JPEG', 451, 151, 98, 118);
@@ -618,6 +646,54 @@ const StudentMarksheetViewPage11ds = () => {
             return { ...sub, calculatedTotal: finalTot };
         });
 
+        const toFiniteNumber = (value) => {
+            const num = Number(value);
+            return Number.isFinite(num) ? num : 0;
+        };
+
+        const isAbsentFlag = (value) => value === true || value === 'true' || value === 'TRUE';
+        const subjectText = (sub) => `${sub.subjectname || ''} ${sub.subjectcode || ''}`.toUpperCase();
+        const subjectKey = (sub) => String(sub.subjectcode || sub.subjectname || '').trim().toUpperCase();
+        const compartmentSubjectKeys = new Set((data.compartmentSubjects || []).flatMap(sub => {
+            if (typeof sub === 'string') return [sub.trim().toUpperCase()];
+            return [sub.subjectcode, sub.subjectname].map(value => String(value || '').trim().toUpperCase()).filter(Boolean);
+        }));
+        const getFallbackPassMarks = (sub) => {
+            const text = subjectText(sub);
+            if (text.includes('PAINTING')) return { theory: 10, practical: 23 };
+            if (/(PHYSICS|CHEMISTRY|BIOLOGY|PHYSICAL EDUCATION|COMPUTER SCIENCE)/.test(text)) {
+                return { theory: 23, practical: 10 };
+            }
+            return { theory: 33, practical: 0 };
+        };
+
+        const getPassMark = (explicitPass, maxMarks) => {
+            const configuredPass = toFiniteNumber(explicitPass);
+            if (configuredPass > 0) return Math.round(configuredPass);
+            const max = toFiniteNumber(maxMarks);
+            return max > 0 ? Math.round(max * 0.33) : 0;
+        };
+
+        const hasTheoryOrPracticalFailure = (sub) => {
+            let theoryPassMark = getPassMark(sub.theoryPassMark, sub.theoryMax);
+            let practicalPassMark = getPassMark(sub.practicalPassMark, sub.practicalMax);
+
+            const fallbackPassMarks = getFallbackPassMarks(sub);
+            theoryPassMark = theoryPassMark || fallbackPassMarks.theory;
+            practicalPassMark = practicalPassMark || fallbackPassMarks.practical;
+
+            const theoryFailed = theoryPassMark > 0
+                && (isAbsentFlag(sub.annualthabsent) || toFiniteNumber(sub.annTh) < theoryPassMark);
+            const practicalFailed = practicalPassMark > 0
+                && (isAbsentFlag(sub.annualpracticalabsent) || toFiniteNumber(sub.annPr) < practicalPassMark);
+
+            return theoryFailed || practicalFailed;
+        };
+
+        const isCompartmentSubject = (sub) => compartmentSubjectKeys.has(subjectKey(sub))
+            || compartmentSubjectKeys.has(String(sub.subjectname || '').trim().toUpperCase());
+        const getDisplayGrade = (sub) => (isCompartmentSubject(sub) || hasTheoryOrPracticalFailure(sub)) ? 'E' : (sub.grade || '-');
+
         // --- Data Logic: Compulsory + Best 5 Subjects ---
         // 1. All subjects that are NOT explicitly additional
         const scholasticSubjects = subjectsWithTotal.filter(sub => {
@@ -760,7 +836,7 @@ const StudentMarksheetViewPage11ds = () => {
 
             // Grade
             drawRect(xGrd, dy, wGrd, drH);
-            drawCenteredText(sub.grade || '-', xGrd, dy, wGrd, drH, 9, true);
+            drawCenteredText(getDisplayGrade(sub), xGrd, dy, wGrd, drH, 9, true);
 
             dy += drH;
         });
@@ -818,8 +894,15 @@ const StudentMarksheetViewPage11ds = () => {
         drawCell(fmtNum(sumAnnTot), xAnn + (2 * wA), wA);
         drawCell("", xAnn + (3 * wA), wA);
 
+        const backendGrandTotal = data.grandTotal !== undefined && data.grandTotal !== null
+            ? Number(data.grandTotal)
+            : grandTot;
+        const backendPercentage = data.percentage !== undefined && data.percentage !== null
+            ? Number(data.percentage)
+            : ((backendGrandTotal / (mainSubjects.length * 100)) * 100);
+
         // Grand Total Cell
-        drawCell(String(Number(grandTot.toFixed(1))), xTot, wTot);
+        drawCell(String(Number(backendGrandTotal.toFixed(1))), xTot, wTot);
 
         // Grade Blank
         drawCell("", xGrd, wGrd);
@@ -830,7 +913,7 @@ const StudentMarksheetViewPage11ds = () => {
         drawText("Percentage", sTableX + 5, dy + (drH / 2) + 3, 9, true);
         // Merge Unit/HY/Ann columns for percentage display:
         drawRect(xUnit, dy, sTableW - (wSr + wSub + wTot + wGrd), drH); // Span marks cols
-        const percentage = (grandTot / (mainSubjects.length * 100)) * 100;
+        const percentage = backendPercentage;
         drawCenteredText(`${percentage.toFixed(2)}%`, xUnit, dy, sTableW - (wSr + wSub + wTot + wGrd), drH, 10, true);
         // Footer blanks
         drawRect(xTot, dy, wTot, drH);
@@ -932,7 +1015,7 @@ const StudentMarksheetViewPage11ds = () => {
                 drawCenteredText(String(subTotDisplay), xTot, dy, wTot, drH, 9, true);
 
                 drawRect(xGrd, dy, wGrd, drH);
-                drawCenteredText(sub.grade || '-', xGrd, dy, wGrd, drH, 9, true);
+                drawCenteredText(getDisplayGrade(sub), xGrd, dy, wGrd, drH, 9, true);
                 dy += drH;
             });
         }
@@ -950,8 +1033,15 @@ const StudentMarksheetViewPage11ds = () => {
 
         drawRect(sTableX, dy, sTableW, remH);
         if (data.remarks) {
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(11);
             const lines = doc.splitTextToSize(data.remarks, sTableW - 10);
-            doc.text(lines, sTableX + 5, dy + 20);
+            const lineHeight = 13;
+            const startY = dy + 18;
+            const maxLines = Math.floor((remH - 26) / lineHeight);
+            lines.slice(0, maxLines).forEach((line, index) => {
+                doc.text(line, sTableX + 5, startY + (index * lineHeight));
+            });
         }
 
 
@@ -1013,10 +1103,14 @@ const StudentMarksheetViewPage11ds = () => {
         cy += 40;
 
 
-        // Compartment Table — uses backend compartmentSubjects (subjects with total < 33)
-        const failedSubjects = (data.compartmentSubjects && data.compartmentSubjects.length > 0)
-            ? data.compartmentSubjects
-            : [];
+        // Compartment Table — only failed subjects that are present in the visible top-five table
+        const normalizeSubjectKey = (value) => String(value || '').trim().toUpperCase();
+        const topFiveSubjectKeys = new Set(
+            mainSubjects.flatMap(sub => [sub.subjectcode, sub.subjectname].map(normalizeSubjectKey).filter(Boolean))
+        );
+        const isInTopFiveTable = (sub) => topFiveSubjectKeys.has(normalizeSubjectKey(sub.subjectcode))
+            || topFiveSubjectKeys.has(normalizeSubjectKey(sub.subjectname));
+        const failedSubjects = (data.compartmentSubjects || []).filter(isInTopFiveTable);
 
         // Always show the compartment table, even if empty
         if (true) {
@@ -1072,8 +1166,9 @@ const StudentMarksheetViewPage11ds = () => {
 
         drawText("New Session Begins on:", 30, cy, 12);
         const sessionDate = formatDate(pdfParams.newSessionDate, true);
-        drawText(`Date & Day:   ${sessionDate}`, 180, cy, 12, true);
-        drawLine(220, cy + 2, 550, cy + 2, 1);
+        drawText("Date & Day:", 180, cy, 12, true);
+        drawText(sessionDate, 260, cy, 12, true);
+        drawLine(260, cy + 2, 550, cy + 2, 1);
         cy += 30;
 
 
@@ -1139,9 +1234,12 @@ const StudentMarksheetViewPage11ds = () => {
 
         // Legend for grace marks
         gY += 25; 
-        drawText("Abbreviations - ", centerX - 40, gY, 12, true, [0, 0, 0], 'left');
-        drawText("*- Passed by Grace", centerX - 40, gY + 15, 11, false, [0, 0, 0], 'left');
-        drawText("AB - Absent", centerX - 40, gY + 30, 11, false, [0, 0, 0], 'left');
+        const legendX = 50;
+        drawText("Abbreviations - ", legendX, gY, 12, true, [0, 0, 0], 'left');
+        drawText("*- Passed by Grace", legendX, gY + 15, 11, false, [0, 0, 0], 'left');
+        drawText("AB - Absent", legendX, gY + 30, 11, false, [0, 0, 0], 'left');
+        drawText("Th - Theory", legendX, gY + 45, 11, false, [0, 0, 0], 'left');
+        drawText("P - Practical", legendX, gY + 60, 11, false, [0, 0, 0], 'left');
 
         // Footer Quote
         doc.setFontSize(14);

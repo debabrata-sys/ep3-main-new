@@ -7,12 +7,12 @@ import { DataGrid } from "@mui/x-data-grid";
 import {
     BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer, LabelList, Cell
 } from "recharts";
-import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import autoTable from "jspdf-autotable";
 import global1 from "./global1.js";
+import { addPdfReportHeader, createReportWorkbook, formatReportDateRange, writeReportWorkbook } from "../utils/crmReportExport.js";
 import FilterAltIcon from '@mui/icons-material/FilterAlt';
 import DownloadIcon from '@mui/icons-material/Download';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
@@ -26,6 +26,12 @@ const CrmdsConversionReport = () => {
     const [loading, setLoading] = useState(false);
     const chartRef = useRef();
     const colid = global1.colid;
+    const totalLeads = summary.reduce((total, row) => total + (Number(row.leads) || 0), 0);
+    const totalAdmissions = summary.reduce((total, row) => total + (Number(row.admissions) || 0), 0);
+    const totalConversion = totalLeads > 0 ? ((totalAdmissions / totalLeads) * 100).toFixed(2) + "%" : "0.00%";
+    const reportFilters = {
+        "Date Range": formatReportDateRange(startDate, endDate)
+    };
 
     const generateReport = async () => {
         setLoading(true);
@@ -42,27 +48,29 @@ const CrmdsConversionReport = () => {
 
     const exportExcel = () => {
         if (!summary.length) return alert("No data");
-        const exportData = summary.map(d => ({
-            "Counsellor": d.counsellor,
-            "Leads": d.leads,
-            "Admissions": d.admissions,
-            "Conversion %": d.conversionPercent.toFixed(2) + "%"
-        }));
-        const worksheet = XLSX.utils.json_to_sheet(exportData);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "Conversion Report");
-        saveAs(new Blob([XLSX.write(workbook, { bookType: "xlsx", type: "array" })], { type: "application/octet-stream" }), "Conversion_Report.xlsx");
+        const headers = ["Counsellor", "Leads", "Admissions", "Conversion %"];
+        const rows = summary.map(d => [
+            d.counsellor,
+            d.leads,
+            d.admissions,
+            d.conversionPercent.toFixed(2) + "%"
+        ]);
+        const workbook = createReportWorkbook({
+            title: "Conversion Report",
+            sheetName: "Conversion Report",
+            filters: reportFilters,
+            headers,
+            rows,
+            totalRow: ["Total", totalLeads, totalAdmissions, totalConversion]
+        });
+        saveAs(new Blob([writeReportWorkbook(workbook)], { type: "application/octet-stream" }), "Conversion_Report.xlsx");
     };
 
     const exportPDF = async () => {
         if (!summary.length) return alert("No data to export");
         const pdf = new jsPDF("p", "mm", "a4");
 
-        pdf.setFontSize(22);
-        pdf.setTextColor(67, 56, 202);
-        pdf.text("Conversion Report", 14, 20);
-        
-        let currentY = 35;
+        let currentY = addPdfReportHeader(pdf, "Conversion Report", reportFilters, [16, 185, 129]);
 
         if (chartRef.current) {
             await new Promise(resolve => setTimeout(resolve, 800));
@@ -77,7 +85,9 @@ const CrmdsConversionReport = () => {
             startY: currentY,
             head: [["Counsellor", "Leads", "Admissions", "Conversion %"]],
             body: summary.map(r => [r.counsellor, r.leads, r.admissions, r.conversionPercent.toFixed(2) + "%"]),
-            headStyles: { fillColor: [16, 185, 129] }
+            foot: [["Total", totalLeads, totalAdmissions, totalConversion]],
+            headStyles: { fillColor: [16, 185, 129] },
+            footStyles: { fillColor: [16, 185, 129], textColor: 255, fontStyle: "bold" }
         });
         pdf.save("Conversion_Report.pdf");
     };

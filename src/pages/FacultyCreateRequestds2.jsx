@@ -240,7 +240,7 @@ const FacultyCreateRequestds2 = () => {
     const searchColumns = [
         { field: 'itemname', headerName: 'Item Name', width: 200 },
         { field: 'itemcode', headerName: 'Item Code', width: 150 },
-        { field: 'itemtype', headerName: 'Type', width: 150 },
+        { field: 'category', headerName: 'Category', width: 150 },
         {
             field: 'action',
             headerName: 'Action',
@@ -280,15 +280,15 @@ const FacultyCreateRequestds2 = () => {
     ];
 
     return (
-        <Box p={3} sx={{ height: '90vh', backgroundColor: '#f4f6f8' }}>
+        <Box p={3} sx={{ minHeight: '100vh', backgroundColor: '#f4f6f8' }}>
             <Typography variant="h4" gutterBottom sx={{ color: '#1976d2', fontWeight: 600 }}>
                 Create Material Requisition
             </Typography>
 
-            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 3, height: 'calc(100% - 60px)' }}>
-                {/* Left Panel: Selection */}
-                <Box sx={{ flex: 1, minWidth: 0, height: '100%' }}>
-                    <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column', boxShadow: 3 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                {/* Top Panel: Selection */}
+                <Box sx={{ width: '100%' }}>
+                    <Card sx={{ display: 'flex', flexDirection: 'column', boxShadow: 3 }}>
                         <CardContent sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
                             <Typography variant="h6" gutterBottom color="textSecondary">
                                 1. Select Items
@@ -362,7 +362,7 @@ const FacultyCreateRequestds2 = () => {
                                 </Grid>
                             </Grid>
 
-                            <Box sx={{ flexGrow: 1, width: '100%', minHeight: 0 }}>
+                             <Box sx={{ width: '100%', height: 450 }}>
                                 <DataGrid
                                     rows={filteredItems}
                                     columns={searchColumns}
@@ -374,15 +374,19 @@ const FacultyCreateRequestds2 = () => {
                                     pageSizeOptions={[10, 25, 50, 100]}
                                     disableRowSelectionOnClick
                                     hideFooterSelectedRowCount
+                                    sx={{
+                                        '& .MuiDataGrid-main': { overflow: 'auto' },
+                                        '& .MuiDataGrid-columnHeaders': { backgroundColor: '#f8fafc' }
+                                    }}
                                 />
                             </Box>
                         </CardContent>
                     </Card>
                 </Box>
 
-                {/* Right Panel: Cart */}
-                <Box sx={{ flex: 1, minWidth: 0, height: '100%' }}>
-                    <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column', boxShadow: 3 }}>
+                {/* Bottom Panel: Cart */}
+                <Box sx={{ width: '100%' }}>
+                    <Card sx={{ display: 'flex', flexDirection: 'column', boxShadow: 3 }}>
                         <CardContent sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
                             <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
                                 <Typography variant="h6" color="textSecondary">
@@ -411,7 +415,7 @@ const FacultyCreateRequestds2 = () => {
                                 </Box>
                             </Box>
 
-                            <Box sx={{ flexGrow: 1, width: '100%', minHeight: 0 }}>
+                             <Box sx={{ width: '100%', height: 400 }}>
                                 <DataGrid
                                     rows={cartItems}
                                     columns={cartColumns}
@@ -424,6 +428,10 @@ const FacultyCreateRequestds2 = () => {
                                     disableRowSelectionOnClick
                                     hideFooterSelectedRowCount
                                     getRowId={(row) => row.id || row.tempId}
+                                    sx={{
+                                        '& .MuiDataGrid-main': { overflow: 'auto' },
+                                        '& .MuiDataGrid-columnHeaders': { backgroundColor: '#f8fafc' }
+                                    }}
                                 />
                             </Box>
                         </CardContent>

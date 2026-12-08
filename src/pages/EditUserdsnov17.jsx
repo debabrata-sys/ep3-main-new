@@ -16,6 +16,30 @@ import {
 import { ArrowBack, Save } from "@mui/icons-material";
 import ep1 from "../api/ep1";
 
+const getFirstValue = (source, fields) => {
+  for (const field of fields) {
+    const value = source?.[field];
+    if (value !== undefined && value !== null && value !== "") return value;
+  }
+  return "";
+};
+
+const formatDateDDMMYYYY = (value) => {
+  if (!value) return "";
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    const ddmmyyyy = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (ddmmyyyy) {
+      const [, day, month, year] = ddmmyyyy;
+      return `${day.padStart(2, "0")}/${month.padStart(2, "0")}/${year}`;
+    }
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`;
+};
+
 const EditUserdsnov17 = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -68,6 +92,14 @@ const EditUserdsnov17 = () => {
     lastlogin: "",
     expotoken: "",
     institution: "",
+    fathermobile: "",
+    fatheremail: "",
+    counteryname: "",
+    state: "",
+    district: "",
+    pincode: "",
+    board: "",
+    husbendname: ""
   });
 
   // Fetch user data
@@ -81,7 +113,9 @@ const EditUserdsnov17 = () => {
         // Format dates for input fields
         const formattedData = {
           ...userData,
-          dob: userData.dob ? new Date(userData.dob).toISOString().split('T')[0] : "",
+          fathername: getFirstValue(userData, ["fathername", "fatherName", "father_name", "fathersname"]),
+          mothername: getFirstValue(userData, ["mothername", "motherName", "mother_name", "mothersname"]),
+          dob: formatDateDDMMYYYY(getFirstValue(userData, ["dob", "dateofbirth", "dateOfBirth"])),
           lastlogin: userData.lastlogin ? new Date(userData.lastlogin).toISOString().split('T')[0] : "",
           srno: userData.srno || "",
           obtain: userData.obtain || "",
@@ -279,8 +313,8 @@ const EditUserdsnov17 = () => {
                 fullWidth
                 label="Date of Birth"
                 name="dob"
-                type="date"
-                InputLabelProps={{ shrink: true }}
+                placeholder="dd/mm/yyyy"
+                helperText="Format: dd/mm/yyyy"
                 value={formData.dob}
                 onChange={handleChange}
               />
@@ -309,6 +343,15 @@ const EditUserdsnov17 = () => {
                 label="Quota"
                 name="quota"
                 value={formData.quota}
+                onChange={handleChange}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6} md={4}>
+              <TextField
+                fullWidth
+                label="Husband's Name"
+                name="husbendname"
+                value={formData.husbendname}
                 onChange={handleChange}
               />
             </Grid>
@@ -445,6 +488,15 @@ const EditUserdsnov17 = () => {
                 onChange={handleChange}
               />
             </Grid>
+            <Grid item xs={12} sm={6} md={4}>
+              <TextField
+                fullWidth
+                label="Board"
+                name="board"
+                value={formData.board}
+                onChange={handleChange}
+              />
+            </Grid>
           </Grid>
 
           {/* FAMILY INFORMATION */}
@@ -471,6 +523,26 @@ const EditUserdsnov17 = () => {
                 onChange={handleChange}
               />
             </Grid>
+            <Grid item xs={12} sm={6} md={4}>
+              <TextField
+                fullWidth
+                label="Father's Mobile"
+                name="fathermobile"
+                value={formData.fathermobile}
+                onChange={handleChange}
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={6} md={4}>
+              <TextField
+                fullWidth
+                label="Father's Email"
+                name="fatheremail"
+                value={formData.fatheremail}
+                onChange={handleChange}
+              />
+            </Grid>
+
             <Grid item xs={12}>
               <TextField
                 fullWidth
@@ -479,6 +551,46 @@ const EditUserdsnov17 = () => {
                 multiline
                 rows={2}
                 value={formData.address}
+                onChange={handleChange}
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="Country"
+                name="counteryname"
+                value={formData.counteryname}
+                onChange={handleChange}
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="State"
+                name="state"
+                value={formData.state}
+                onChange={handleChange}
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="District"
+                name="district"
+                value={formData.district}
+                onChange={handleChange}
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="Pincode"
+                name="pincode"
+                value={formData.pincode}
                 onChange={handleChange}
               />
             </Grid>

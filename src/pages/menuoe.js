@@ -8,6 +8,7 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import { Link as RouterLink } from 'react-router-dom';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
+import AssignmentIcon from '@mui/icons-material/Assignment';
 import PersonIcon from '@mui/icons-material/Person';
 import BusinessIcon from '@mui/icons-material/Business';
 import { Typography } from '@mui/material';
@@ -82,6 +83,14 @@ export function menuoe() {
                         </ListItemIcon>
                         {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Store Inventory" />}
                     </ListItem>
+                    <ListItem button component={RouterLink} to="/role/purchase-pr-reportds2">
+            <ListItemIcon><AssignmentIcon /></ListItemIcon>
+            {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="PR Report" />}
+          </ListItem>
+          <ListItem button component={RouterLink} to="/role/purchase-po-reportds2">
+            <ListItemIcon><AssignmentIcon /></ListItemIcon>
+            {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="PO Report" />}
+          </ListItem>
 
                 </AccordionDetails>
             </Accordion>
@@ -117,6 +126,26 @@ export function menuoe() {
                             <PersonIcon />
                         </ListItemIcon>
                         {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Chat to Solve" />}
+                    </ListItem>
+                </AccordionDetails>
+            </Accordion>
+            <Accordion>
+                <AccordionSummary aria-controls="panel3-content" id="panel3-header">
+                    <BusinessIcon sx={{ marginRight: 1 }} />
+                    {open && <Typography sx={{ fontSize: 14 }}>Indent</Typography>}
+                </AccordionSummary>
+                <AccordionDetails>
+                    <ListItem button component={RouterLink} to="/faculty-create-request2">
+                        <ListItemIcon>
+                            <PersonIcon />
+                        </ListItemIcon>
+                        {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Item Requisition" />}
+                    </ListItem>
+                    <ListItem button component={RouterLink} to="/faculty-request-status2">
+                        <ListItemIcon>
+                            <PersonIcon />
+                        </ListItemIcon>
+                        {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Requisition Status" />}
                     </ListItem>
                 </AccordionDetails>
             </Accordion>

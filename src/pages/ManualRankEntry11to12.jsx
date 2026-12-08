@@ -142,12 +142,17 @@ const ManualRankEntry11to12 = () => {
     };
 
     const loadImageAsync = (url) => {
+        const resolvedUrl = String(url || '').trim();
         return new Promise((resolve) => {
+            if (!resolvedUrl) {
+                resolve(null);
+                return;
+            }
             const img = new Image();
-            img.crossOrigin = 'Anonymous';
+            img.crossOrigin = 'anonymous';
             img.onload = () => resolve(img);
             img.onerror = () => resolve(null);
-            img.src = url;
+            img.src = resolvedUrl;
         });
     };
 
@@ -392,7 +397,7 @@ const ManualRankEntry11to12 = () => {
         drawRect(450, 150, 100, 120, { lineWidth: 1 });
         if (data.profile?.photo) {
             try {
-                const photoUrl = data.profile.photo.startsWith('http') ? data.profile.photo : `${ep1.defaults.baseURL}/${schoolConfig?.logolink || data.profile.photo}`;
+                const photoUrl = data.profile.photo;
                 const photoImg = await loadImageAsync(photoUrl);
                 if (photoImg) {
                     doc.addImage(photoImg, 'JPEG', 451, 151, 98, 118);
@@ -621,6 +626,55 @@ const ManualRankEntry11to12 = () => {
             return { ...sub, calculatedTotal: finalTot };
         });
 
+        const toFiniteNumber = (value) => {
+            const num = Number(value);
+            return Number.isFinite(num) ? num : 0;
+        };
+
+        const isAbsentFlag = (value) => value === true || value === 'true' || value === 'TRUE';
+        const subjectText = (sub) => `${sub.subjectname || ''} ${sub.subjectcode || ''}`.toUpperCase();
+        const isPaintingSubject = (sub) => subjectText(sub).includes('PAINTING');
+        const subjectKey = (sub) => String(sub.subjectcode || sub.subjectname || '').trim().toUpperCase();
+        const compartmentSubjectKeys = new Set((data.compartmentSubjects || []).flatMap(sub => {
+            if (typeof sub === 'string') return [sub.trim().toUpperCase()];
+            return [sub.subjectcode, sub.subjectname].map(value => String(value || '').trim().toUpperCase()).filter(Boolean);
+        }));
+        const getFallbackPassMarks = (sub) => {
+            const text = subjectText(sub);
+            if (text.includes('PAINTING')) return { theory: 10, practical: 23 };
+            if (/(PHYSICS|CHEMISTRY|BIOLOGY|PHYSICAL EDUCATION|COMPUTER SCIENCE)/.test(text)) {
+                return { theory: 23, practical: 10 };
+            }
+            return { theory: 26, practical: 7 };
+        };
+
+        const getPassMark = (explicitPass, maxMarks) => {
+            const configuredPass = toFiniteNumber(explicitPass);
+            if (configuredPass > 0) return Math.round(configuredPass);
+            const max = toFiniteNumber(maxMarks);
+            return max > 0 ? Math.round(max * 0.33) : 0;
+        };
+
+        const hasTheoryOrPracticalFailure = (sub) => {
+            let theoryPassMark = getPassMark(sub.theoryPassMark, sub.theoryMax);
+            let practicalPassMark = getPassMark(sub.practicalPassMark, sub.practicalMax);
+
+            const fallbackPassMarks = getFallbackPassMarks(sub);
+            theoryPassMark = theoryPassMark || fallbackPassMarks.theory;
+            practicalPassMark = practicalPassMark || fallbackPassMarks.practical;
+
+            const theoryFailed = theoryPassMark > 0
+                && (isAbsentFlag(sub.annualthabsent) || toFiniteNumber(sub.annTh) < theoryPassMark);
+            const practicalFailed = practicalPassMark > 0
+                && (isAbsentFlag(sub.annualpracticalabsent) || toFiniteNumber(sub.annPr) < practicalPassMark);
+
+            return theoryFailed || practicalFailed;
+        };
+
+        const isCompartmentSubject = (sub) => compartmentSubjectKeys.has(subjectKey(sub))
+            || compartmentSubjectKeys.has(String(sub.subjectname || '').trim().toUpperCase());
+        const getDisplayGrade = (sub) => (isCompartmentSubject(sub) || hasTheoryOrPracticalFailure(sub)) ? 'F' : (sub.grade || '-');
+
         // --- Data Logic: Compulsory + Best 5 Subjects ---
         // 1. All subjects that are NOT explicitly additional
         const scholasticSubjects = subjectsWithTotal.filter(sub => {
@@ -636,9 +690,10 @@ const ManualRankEntry11to12 = () => {
                     sub.annualthabsent, sub.annualpracticalabsent
                 ].some(abs => abs === true || abs === 'true');
 
-            return (!sub.isAdditional || sub.isAdditional === 'false' || sub.isAdditional === false) &&
-                sub.subjectname !== 'Teacher Remarks' &&
-                hasMarks === true;
+            return !(isPaintingSubject(sub) && hasTheoryOrPracticalFailure(sub)) &&
+                   (!sub.isAdditional || sub.isAdditional === 'false' || sub.isAdditional === false) && 
+                   sub.subjectname !== 'Teacher Remarks' &&
+                   hasMarks === true;
         });
 
         // 2. Separate into Compulsory and Elective
@@ -675,9 +730,25 @@ const ManualRankEntry11to12 = () => {
                     sub.annualthabsent, sub.annualpracticalabsent
                 ].some(abs => abs === true || abs === 'true');
 
-            return (sub.isAdditional === true || sub.isAdditional === 'true') && hasMarks === true;
+            return ((sub.isAdditional === true || sub.isAdditional === 'true')
+                   || (isPaintingSubject(sub) && hasTheoryOrPracticalFailure(sub))) && hasMarks === true;
         });
         let additionalSubjects = [...secondaryElectives, ...explicitAdditional];
+        const mainSubjectKeys = new Set(mainSubjects.map(subjectKey));
+        if (mainSubjects.length < 5) {
+            const fillSubjects = additionalSubjects
+                .filter(sub => !mainSubjectKeys.has(subjectKey(sub)))
+                .filter(sub => isPaintingSubject(sub) && hasTheoryOrPracticalFailure(sub))
+                .sort((a, b) => b.calculatedTotal - a.calculatedTotal);
+
+            fillSubjects.forEach(sub => {
+                if (mainSubjects.length >= 5) return;
+                mainSubjects.push(sub);
+                mainSubjectKeys.add(subjectKey(sub));
+            });
+
+            additionalSubjects = additionalSubjects.filter(sub => !mainSubjectKeys.has(subjectKey(sub)));
+        }
 
         let dy = sTableY + h1 + h2 + h3;
         const drH = 30; // Data Row Height
@@ -763,7 +834,7 @@ const ManualRankEntry11to12 = () => {
 
             // Grade
             drawRect(xGrd, dy, wGrd, drH);
-            drawCenteredText(sub.grade || '-', xGrd, dy, wGrd, drH, 9, true);
+            drawCenteredText(getDisplayGrade(sub), xGrd, dy, wGrd, drH, 9, true);
 
             dy += drH;
         });
@@ -936,7 +1007,7 @@ const ManualRankEntry11to12 = () => {
                 drawCenteredText(String(subTotDisplay), xTot, dy, wTot, drH, 9, true);
 
                 drawRect(xGrd, dy, wGrd, drH);
-                drawCenteredText(sub.grade || '-', xGrd, dy, wGrd, drH, 9, true);
+                drawCenteredText(getDisplayGrade(sub), xGrd, dy, wGrd, drH, 9, true);
                 dy += drH;
             });
         }
@@ -1017,10 +1088,14 @@ const ManualRankEntry11to12 = () => {
         cy += 40;
 
 
-        // Compartment Table — uses backend compartmentSubjects (subjects with total < 33)
-        const failedSubjects = (data.compartmentSubjects && data.compartmentSubjects.length > 0)
-            ? data.compartmentSubjects
-            : [];
+        // Compartment Table — only failed subjects that are present in the visible top-five table
+        const normalizeSubjectKey = (value) => String(value || '').trim().toUpperCase();
+        const topFiveSubjectKeys = new Set(
+            mainSubjects.flatMap(sub => [sub.subjectcode, sub.subjectname].map(normalizeSubjectKey).filter(Boolean))
+        );
+        const isInTopFiveTable = (sub) => topFiveSubjectKeys.has(normalizeSubjectKey(sub.subjectcode))
+            || topFiveSubjectKeys.has(normalizeSubjectKey(sub.subjectname));
+        const failedSubjects = (data.compartmentSubjects || []).filter(isInTopFiveTable);
 
         // Always show the compartment table, even if empty
         if (true) {
@@ -1143,9 +1218,12 @@ const ManualRankEntry11to12 = () => {
 
         // Legend for grace marks
         gY += 25;
-        drawText("Abbreviations - ", centerX - 40, gY, 12, true, [0, 0, 0], 'left');
-        drawText("*- Passed by Grace", centerX - 40, gY + 15, 11, false, [0, 0, 0], 'left');
-        drawText("AB - Absent", centerX - 40, gY + 30, 11, false, [0, 0, 0], 'left');
+        const legendX = 50;
+        drawText("Abbreviations - ", legendX, gY, 12, true, [0, 0, 0], 'left');
+        drawText("*- Passed by Grace", legendX, gY + 15, 11, false, [0, 0, 0], 'left');
+        drawText("AB - Absent", legendX, gY + 30, 11, false, [0, 0, 0], 'left');
+        drawText("Th - Theory", legendX, gY + 45, 11, false, [0, 0, 0], 'left');
+        drawText("P - Practical", legendX, gY + 60, 11, false, [0, 0, 0], 'left');
 
         // Footer Quote
         doc.setFontSize(14);

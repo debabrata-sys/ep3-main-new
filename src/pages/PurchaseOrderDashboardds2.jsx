@@ -24,11 +24,161 @@ import {
     CircularProgress
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
+import * as XLSX from 'xlsx';
 import ep1 from '../api/ep1';
 import global1 from './global1';
 import POInvoiceTemplate2 from './POInvoiceTemplate2';
 import ImprestManagerds2 from './ImprestManagerds2';
 import PRTemplate2 from './PRTemplate2';
+
+const wideDataGridSx = {
+    '& .MuiDataGrid-columnHeaders': {
+        backgroundColor: '#fafafa',
+        borderBottom: '1px solid #d8dde6',
+    },
+    '& .MuiDataGrid-columnHeaderTitleContainer': {
+        justifyContent: 'center',
+    },
+    '& .MuiDataGrid-columnHeaderTitle': {
+        fontWeight: 600,
+        textAlign: 'center',
+        whiteSpace: 'normal',
+        lineHeight: 1.2,
+    },
+    '& .MuiDataGrid-cell': {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        textAlign: 'center',
+        borderBottom: '1px solid #edf0f3',
+        lineHeight: 1.35,
+    },
+    '& .MuiDataGrid-cellContent': {
+        width: '100%',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+    },
+    '& .MuiDataGrid-virtualScroller': {
+        overflow: 'auto',
+        scrollbarWidth: 'auto',
+        scrollbarColor: '#8a8f98 #eef1f5',
+    },
+    '& .MuiDataGrid-virtualScroller::-webkit-scrollbar': {
+        width: 18,
+        height: 18,
+    },
+    '& .MuiDataGrid-virtualScroller::-webkit-scrollbar-thumb': {
+        backgroundColor: '#8a8f98',
+        borderRadius: 8,
+        border: '3px solid #f4f6f8',
+    },
+    '& .MuiDataGrid-virtualScroller::-webkit-scrollbar-track': {
+        backgroundColor: '#eef1f5',
+        borderRadius: 8,
+    },
+};
+
+const columnWidths = {
+    name: 190,
+    user: 230,
+    itemname: 230,
+    itemcode: 140,
+    store: 140,
+    storeid: 260,
+    reqdate: 180,
+    quantity: 120,
+    orderedQuantity: 170,
+    reqstatus: 150,
+    prnumber: 180,
+    category: 150,
+    itemtype: 150,
+    departmentname: 190,
+    assignedToName: 200,
+    assignedTo: 200,
+    poid: 160,
+    vendor: 210,
+    postatus: 150,
+    price: 130,
+    creatorName: 190,
+    updatedate: 180,
+    total: 130,
+    make: 150,
+    dimension: 160,
+};
+
+const getColumnWidth = (field) => columnWidths[field] || 160;
+
+const exportDate = () => new Date().toISOString().slice(0, 10);
+
+const formatExportValue = (value) => {
+    if (value === undefined || value === null) return '';
+    if (value instanceof Date) return value.toLocaleString('en-GB');
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value)) {
+        const parsed = new Date(value);
+        return isNaN(parsed.getTime()) ? value : parsed.toLocaleString('en-GB');
+    }
+    if (Array.isArray(value) || typeof value === 'object') return JSON.stringify(value);
+    return value;
+};
+
+const normalizeDateValue = (value) => {
+    if (!value) return null;
+    if (value instanceof Date || typeof value === 'string' || typeof value === 'number') return value;
+    if (typeof value !== 'object') return null;
+
+    if (value.$date) return value.$date;
+    if (value.date) return value.date;
+    if (value.iso) return value.iso;
+    if (value.value) return value.value;
+    if (typeof value.seconds === 'number') return value.seconds * 1000;
+    if (typeof value._seconds === 'number') return value._seconds * 1000;
+    if (value.year && value.month && value.day) return new Date(value.year, Number(value.month) - 1, value.day);
+
+    return null;
+};
+
+const formatDateValue = (value) => {
+    const normalized = normalizeDateValue(value);
+    if (!normalized) return 'N/A';
+
+    const date = new Date(normalized);
+    return isNaN(date.getTime()) ? 'N/A' : date.toLocaleString('en-GB');
+};
+
+const toExportHeader = (key) =>
+    key
+        .replace(/_/g, ' ')
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .replace(/\b\w/g, (char) => char.toUpperCase());
+
+const buildExportRows = (rows) => {
+    const unwantedFields = new Set(['id', '__v', 'approvalLog', 'level', 'level1_status', 'level2_status']);
+    return rows.map((row) =>
+        Object.keys(row).reduce((acc, key) => {
+            if (!unwantedFields.has(key)) {
+                acc[toExportHeader(key)] = formatExportValue(row[key]);
+            }
+            return acc;
+        }, {})
+    );
+};
+
+const writeXlsx = (rows, sheetName, fileName) => {
+    if (!rows || rows.length === 0) {
+        alert('No data to export');
+        return;
+    }
+    const ws = XLSX.utils.json_to_sheet(buildExportRows(rows));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+    XLSX.writeFile(wb, `${fileName}_${exportDate()}.xlsx`);
+};
+
+const appendQueryParam = (url, key, value) => {
+    if (value === undefined || value === null || value === '') return url;
+    return `${url}&${key}=${encodeURIComponent(value)}`;
+};
 
 const PurchaseOrderDashboardds2 = ({ role }) => {
     const currentRole = global1.role;
@@ -59,6 +209,9 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
     // PR Preview and History State
     const [openPreviewModal, setOpenPreviewModal] = useState(false);
     const [previewPRData, setPreviewPRData] = useState(null);
+    const [poPrintConfigs, setPoPrintConfigs] = useState([]);
+    const [selectedPoConfigId, setSelectedPoConfigId] = useState('');
+    const [openViewPOModal, setOpenViewPOModal] = useState(false);
     const [historyTabStatus, setHistoryTabStatus] = useState('All');
     const [historyRequests, setHistoryRequests] = useState([]);
     const [historyRowCount, setHistoryRowCount] = useState(0);
@@ -69,12 +222,15 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
     const [selectedItem, setSelectedItem] = useState(''); // This will be vendoritemds2._id
     const [newItemQty, setNewItemQty] = useState('');
     const [newItemPrice, setNewItemPrice] = useState('');
+    const [newItemMake, setNewItemMake] = useState('');
+    const [newItemDimension, setNewItemDimension] = useState('');
 
     // Dynamic Institution Details for PO View
     const [instName, setInstName] = useState("");
     const [instAddress, setInstAddress] = useState("");
-    const [instPhone, setInstPhone] = useState("");
-    const [instShortName, setInstShortName] = useState("");
+    const [instPhone, setInstPhone] = useState('');
+    const [instShortName, setInstShortName] = useState('');
+    const [globalMake, setGlobalMake] = useState('');
     const [isAmendment, setIsAmendment] = useState(false);
 
     // Add to PO / Open PO Modal State
@@ -92,18 +248,37 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
     const [approvalConfig, setApprovalConfig] = useState([]);
 
     // Dynamic PO Config State
-    // Dynamic PO Config State
     const [poConfig, setPoConfig] = useState({ notes: '', terms: '' });
 
     // Pagination State
     const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 10 });
     const [rowCount, setRowCount] = useState(0);
     const [loading, setLoading] = useState(false);
+    const [storeRequestSearch, setStoreRequestSearch] = useState('');
 
     // View PO - Additional details
     const [viewVendorSchedules, setViewVendorSchedules] = useState([]);
     const [viewBudgetSummary, setViewBudgetSummary] = useState([]);
     const [isPoDetailsLoading, setIsPoDetailsLoading] = useState(false);
+
+    // Hold/Reject Reason Dialog
+    const [holdRejectDialogOpen, setHoldRejectDialogOpen] = useState(false);
+    const [holdRejectAction, setHoldRejectAction] = useState('');
+    const [holdRejectRow, setHoldRejectRow] = useState(null);
+    const [holdRejectReasonText, setHoldRejectReasonText] = useState('');
+
+    // PR Assigned and PR Pending tabs
+    const [prAssignedRequests, setPrAssignedRequests] = useState([]);
+    const [prAssignedRowCount, setPrAssignedRowCount] = useState(0);
+    const [prAssignedPaginationModel, setPrAssignedPaginationModel] = useState({ page: 0, pageSize: 10 });
+    const [prAssignedLoading, setPrAssignedLoading] = useState(false);
+    const [prPendingRequests, setPrPendingRequests] = useState([]);
+    const [prPendingRowCount, setPrPendingRowCount] = useState(0);
+    const [prPendingPaginationModel, setPrPendingPaginationModel] = useState({ page: 0, pageSize: 10 });
+    const [prPendingLoading, setPrPendingLoading] = useState(false);
+
+    // Selected PRs for bulk operations
+    const [selectedPRs, setSelectedPRs] = useState([]);
 
     useEffect(() => {
         setPaginationModel({ page: 0, pageSize: 10 });
@@ -121,14 +296,17 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                 await fetchPrConfig();
             }
 
-            if (tabValue === 1) {
+            if (tabValue === 1) { await fetchPrAssigned(); }
+            if (tabValue === 2) { await fetchPrPending(); }
+
+            if (tabValue === 3) {
                 await fetchStoreRequests(); // Fetch PRs for the dropdown
                 fetchVendors(); fetchAllItems(); fetchVendorItems(); fetchPoConfig();
             }
 
-            if (tabValue === 2) { await fetchPOs(page, limit); fetchApprovalConfig(); fetchPoConfig(); }
+            if (tabValue === 4) { await fetchPOs(page, limit); fetchApprovalConfig(); fetchPoConfig(); }
 
-            if (tabValue === 4) {
+            if (tabValue === 6) {
                 await fetchHistoryRequests();
                 await fetchPrConfig();
             }
@@ -136,11 +314,20 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
             setLoading(false);
         };
         fetchData();
-    }, [tabValue, paginationModel]);
+        fetchPOConfigs();
+    }, [tabValue, paginationModel, global1.colid, storeRequestSearch]);
 
     useEffect(() => {
-        if (tabValue === 4) fetchHistoryRequests();
+        if (tabValue === 6) fetchHistoryRequests();
     }, [historyTabStatus, historyPaginationModel]);
+
+    useEffect(() => {
+        if (tabValue === 1) fetchPrAssigned();
+    }, [prAssignedPaginationModel]);
+
+    useEffect(() => {
+        if (tabValue === 2) fetchPrPending();
+    }, [prPendingPaginationModel]);
 
     const fetchHistoryRequests = async () => {
         setHistoryLoading(true);
@@ -165,6 +352,51 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
             console.error("Error fetching history requests", error);
         } finally {
             setHistoryLoading(false);
+        }
+    };
+
+    const fetchPrAssigned = async () => {
+        setPrAssignedLoading(true);
+        try {
+            const page = prAssignedPaginationModel.page + 1;
+            const limit = prAssignedPaginationModel.pageSize;
+            const url = `/api/v2/getallstorerequisationds2?colid=${global1.colid}&page=${page}&limit=${limit}&reqstatus=Assigned`;
+            const response = await ep1.get(url);
+            const reqs = response.data.data.requisitions || [];
+            setPrAssignedRequests(reqs.map(r => ({ ...r, id: r._id })));
+            setPrAssignedRowCount(response.data.total || response.data.count || 0);
+        } catch (error) {
+            console.error("Error fetching PR Assigned", error);
+        } finally {
+            setPrAssignedLoading(false);
+        }
+    };
+
+    const fetchPrPending = async () => {
+        setPrPendingLoading(true);
+        try {
+            const page = prPendingPaginationModel.page + 1;
+            const limit = prPendingPaginationModel.pageSize;
+            const url = `/api/v2/getallstorerequisationds2?colid=${global1.colid}&page=${page}&limit=${limit}&reqstatus=Pending`;
+            const response = await ep1.get(url);
+            const reqs = response.data.data.requisitions || [];
+            setPrPendingRequests(reqs.map(r => ({ ...r, id: r._id })));
+            setPrPendingRowCount(response.data.total || response.data.count || 0);
+        } catch (error) {
+            console.error("Error fetching PR Pending", error);
+        } finally {
+            setPrPendingLoading(false);
+        }
+    };
+
+    const fetchPOConfigs = async () => {
+        try {
+            const res = await ep1.get(`/api/v2/getallpoprintconfigds2?colid=${global1.colid}`);
+            if (res.data.success) {
+                setPoPrintConfigs(res.data.data || []);
+            }
+        } catch (error) {
+            console.error('Error fetching PO Configs', error);
         }
     };
 
@@ -202,33 +434,34 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
             const currentRole = role || global1.role;
             const statusFilter = status ? `&reqstatus=${status}` : '';
 
-            if (currentRole === 'OE' || currentRole === 'PE') {
-                // Fetch assigned requests for this OE/PE user
+            if (currentRole === 'OE' || currentRole === 'PE' || currentRole === 'SPE') {
                 url = page ? `/api/v2/getAssignedRequisitions2?colid=${global1.colid}&page=${page}&limit=${limit}&user=${global1.user}${statusFilter}`
                     : `/api/v2/getAssignedRequisitions2?colid=${global1.colid}&user=${global1.user}${statusFilter}`;
             } else {
-                // Fetch all requests (for Manager / Admin)
                 url = page ? `/api/v2/getallstorerequisationds2?colid=${global1.colid}&page=${page}&limit=${limit}${statusFilter}`
                     : `/api/v2/getallstorerequisationds2?colid=${global1.colid}${statusFilter}`;
             }
+            url = appendQueryParam(url, 'search', storeRequestSearch.trim());
+            url = appendQueryParam(url, 'excludePendingApproval', 'true');
 
             const response = await ep1.get(url);
             let reqs = response.data.data.requisitions || [];
-            
-            // Filter out requisitions that are still in the approval process
-            // The Purchase Cell should only see PRs once they are fully approved (Pending) or already Assigned.
             reqs = reqs.filter(r => r.reqstatus !== 'Pending Approval');
-
             setStoreRequests(reqs.map(r => ({ ...r, id: r._id })));
             if (page) setRowCount(response.data.total || response.data.count || 0);
         } catch (error) { console.error(error); }
     };
 
+    const refreshPrTables = () => {
+        fetchStoreRequests(paginationModel.page + 1, paginationModel.pageSize);
+        fetchPrAssigned();
+        fetchPrPending();
+        fetchHistoryRequests();
+    };
+
     const fetchVendors = async () => {
         try {
-            // Fetch all for dropdown
             const response = await ep1.get(`/api/v2/getallvendords2?colid=${global1.colid}`);
-            // Check if it's nested in data.vendors or just data
             setVendors(response.data.data.vendors || response.data.data || []);
         } catch (error) { console.error(error); }
     };
@@ -257,6 +490,36 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
         } catch (error) { console.error(error); }
     };
 
+    const handleExportStoreRequests = async () => {
+        try {
+            const currentRole = role || global1.role;
+            let url = currentRole === 'OE' || currentRole === 'PE' || currentRole === 'SPE'
+                ? `/api/v2/getAssignedRequisitions2?colid=${global1.colid}&user=${global1.user}`
+                : `/api/v2/getallstorerequisationds2?colid=${global1.colid}`;
+            url = appendQueryParam(url, 'search', storeRequestSearch.trim());
+            url = appendQueryParam(url, 'excludePendingApproval', 'true');
+            const response = await ep1.get(url);
+            const rows = (response.data.data.requisitions || [])
+                .filter(r => r.reqstatus !== 'Pending Approval')
+                .map(r => ({ ...r, id: r._id }));
+            writeXlsx(rows, 'Store Requests', 'store_requests_export');
+        } catch (error) {
+            console.error(error);
+            alert('Failed to export store requests');
+        }
+    };
+
+    const handleExportPurchaseOrders = async () => {
+        try {
+            const response = await ep1.get(`/api/v2/getallstorepoorderds2?colid=${global1.colid}&poType=Standard`);
+            const rows = (response.data.data.poOrders || []).map(p => ({ ...p, id: p._id }));
+            writeXlsx(rows, 'Purchase Orders', 'purchase_orders_export');
+        } catch (error) {
+            console.error(error);
+            alert('Failed to export purchase orders');
+        }
+    };
+
     useEffect(() => {
         if (selectedVendor) {
             setFilteredItems(vendorItems.filter(vi => vi.vendorid === selectedVendor));
@@ -265,7 +528,6 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
         }
     }, [selectedVendor, vendorItems]);
 
-    // State for selected item details
     const [selectedItemDetails, setSelectedItemDetails] = useState(null);
 
     const handleItemSelect = (e) => {
@@ -274,8 +536,7 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
 
         const vItem = vendorItems.find(vi => vi._id === vItemId);
         if (vItem) {
-            setSelectedItemDetails(vItem); // Store full object for later use
-            // Calculate Price using Discount
+            setSelectedItemDetails(vItem);
             const price = Number(vItem.price || 0);
             const discount = Number(vItem.discount || 0);
             const basePrice = price - (price * discount / 100);
@@ -283,6 +544,8 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
         } else {
             setSelectedItemDetails(null);
             setNewItemPrice('');
+            setNewItemMake('');
+            setNewItemDimension('');
         }
     };
 
@@ -307,50 +570,16 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
 
         const vItem = vendorItems.find(vi => vi._id === selectedItem);
         const masterItem = allItems.find(i => i._id === vItem.itemid) || {};
-
-        // Calculate Taxes based on Vendor Item configuration
         const qty = Number(newItemQty);
         const basePrice = Number(newItemPrice);
 
-        // Fetch explicit tax values
         let igst = Number(vItem.igst || 0);
         let sgst = Number(vItem.sgst || 0);
         let cgst = Number(vItem.cgst || 0);
-        let gst = Number(vItem.gst || 0);
-
-        let taxAmountPerUnit = 0;
-        let totalTaxPercent = 0;
-
-        // Logic: If IGST is present, it overrides Intra-state taxes (Inter-state transaction)
-        if (igst > 0) {
-            sgst = 0;
-            cgst = 0;
-            totalTaxPercent = igst;
-        } else if (sgst > 0 || cgst > 0) {
-            // Intra-state
-            igst = 0;
-            totalTaxPercent = sgst + cgst;
-            // Consistency check: If user2 provided 'gst' total but valid sgst/cgst, rely on components.
-        } else {
-            // Fallback: If only 'gst' (Total) is provided without breakdown
-            // We assume Intra-state split for lack of better info, or store as is? 
-            // Let's treat it as generic tax if components missing. 
-            // But usually we need components. Let's assume equal split if only GST given? 
-            // Or just store as GST total.
-            totalTaxPercent = gst;
-            if (totalTaxPercent > 0) {
-                // Auto-split for record keeping? Let's keep it in 'gst' field and leave others 0 
-                // unless user2 manually updates master. 
-                // But request asked to "fetch... from vendor item". 
-            }
-        }
-
-        taxAmountPerUnit = basePrice * (totalTaxPercent / 100);
-        const unitPriceWithTax = basePrice + taxAmountPerUnit;
-
-        const totalBase = basePrice * qty;
-        const totalTax = taxAmountPerUnit * qty;
-        const totalLineAmount = totalBase + totalTax;
+        let totalTaxPercent = igst > 0 ? igst : (sgst + cgst);
+        let taxAmountPerUnit = basePrice * (totalTaxPercent / 100);
+        let unitPriceWithTax = basePrice + taxAmountPerUnit;
+        let lineTotal = unitPriceWithTax * qty;
 
         setPoItems([...poItems, {
             id: Date.now(),
@@ -360,43 +589,57 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
             itemtype: vItem.type || masterItem.itemtype,
             category: vItem.category,
             unit: vItem.unit,
-            gst: totalTaxPercent, // Store total effective % here for quick ref
+            gst: totalTaxPercent,
             sgst: sgst,
             cgst: cgst,
             igst: igst,
             quantity: qty,
             price: basePrice,
             unitPriceWithTax: unitPriceWithTax,
-            total: totalLineAmount,
-            storereqid: activeStoreRequestId, // Store ID here
+            total: lineTotal,
+            make: newItemMake,
+            dimension: newItemDimension,
+            storereqid: activeStoreRequestId,
             storeid: activeStoreRequestId ? (storeRequests.find(r => r._id === activeStoreRequestId)?.storeid || '') : '',
             storename: activeStoreRequestId ? (storeRequests.find(r => r._id === activeStoreRequestId)?.store || '') : '',
             departmentname: activeStoreRequestId ? (storeRequests.find(r => r._id === activeStoreRequestId)?.departmentname || '') : '',
             isNew: true
         }]);
-        setActiveStoreRequestId(null); // Reset after adding
+        setActiveStoreRequestId(null);
         setSelectedItem('');
         setNewItemQty('');
         setNewItemPrice('');
+        setNewItemMake('');
+        setNewItemDimension('');
         setSelectedItemDetails(null);
     };
 
     const handleRemoveItem = async (id) => {
         const itemToRemove = poItems.find(i => i.id === id);
         if (!itemToRemove) return;
-
-        // If it's a persisted DB item, hard-delete it via the API
         if (itemToRemove.isNew === false) {
             try {
-                await ep1.delete(`/api/v2/deletestorepoitemsds2?id=${id}`);
+                await ep1.get(`/api/v2/deletestorepoitemsds2?id=${id}`);
             } catch (err) {
                 console.error("Failed to delete item from DB", err);
-                return alert("Could not delete item from server.");
+                return alert(err.response?.data?.message || "Could not delete item from server.");
             }
         }
-
-        // Remove locally from UI state
         setPoItems(poItems.filter(i => i.id !== id));
+    };
+
+    const handleDeletePO = async (po) => {
+        if (global1.role !== 'Purchasepu') return;
+        if (!window.confirm(`Are you sure you want to delete PO ${po.poid || po.name || ''}?`)) return;
+
+        try {
+            await ep1.get(`/api/v2/deletestorepoorderds2?id=${po._id}&role=${encodeURIComponent(global1.role)}`);
+            alert('PO deleted successfully');
+            fetchPOs(paginationModel.page + 1, paginationModel.pageSize);
+        } catch (err) {
+            console.error('Failed to delete PO', err);
+            alert(err.response?.data?.message || 'Failed to delete PO');
+        }
     };
 
     const handleEditPO = async (po) => {
@@ -405,7 +648,6 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
         setEditingPOObj(po);
         setSelectedVendor(po.vendorid);
 
-        // Fetch PO Items
         try {
             const res = await ep1.get(`/api/v2/getallstorepoitemsds2?colid=${global1.colid}`);
             const allItemsValues = res.data.data.poItems || [];
@@ -414,14 +656,11 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
             setPoItems(myItems.map(i => ({
                 ...i,
                 id: i._id,
-                // Ensure calculations or fields exist for display
-                // If legacy data updates, total might just be qty*price. 
-                // We trust 'total' or recalculate? Let's use stored total if available
                 total: i.total || (Number(i.quantity) * Number(i.price)),
                 isNew: false
             })));
 
-            setTabValue(1);
+            setTabValue(3);
         } catch (error) {
             console.error("Error fetching PO items for edit", error);
         }
@@ -474,18 +713,13 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
             return;
         }
 
-
-
         try {
             let currentPO = editingPOObj;
             let currentPOIdStr = currentPO?.poid;
             const vendorObj = vendors.find(v => v._id === selectedVendor);
-
-            // Calculate Totals - Sum of all line totals (which include tax)
             const totalAmount = poItems.reduce((sum, item) => sum + (Number(item.total || 0)), 0);
 
             if (!isEditMode) {
-                // Generate sequential PO number: PO-{YYYY}{MM}{seq}
                 const poDate = new Date();
                 const poYYYY = poDate.getFullYear();
                 const poMM = String(poDate.getMonth() + 1).padStart(2, '0');
@@ -504,7 +738,6 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                     }
                 } catch (e) { console.error('Error fetching POs for sequence:', e); }
                 const newPOId = `${poBase}-${String(poSeq).padStart(3, '0')}`;
-                // Create New PO Header
                 const poPayload = {
                     name: newPOId,
                     vendorid: selectedVendor,
@@ -526,7 +759,6 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                 currentPO = poRes.data.data;
                 currentPOIdStr = currentPO.poid;
             } else {
-                // Update Existing PO Header
                 const poPayload = {
                     price: totalAmount,
                     netprice: totalAmount,
@@ -534,10 +766,8 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                 await ep1.post(`/api/v2/updatestorepoorderds2?id=${currentPO._id}`, poPayload);
             }
 
-            // Loop through items and add only NEW ones
             for (const item of poItems) {
                 if (isEditMode && !item.isNew) continue;
-
                 await ep1.post('/api/v2/addstorepoitemsds2', {
                     name: `POI-${Date.now()}`,
                     poid: currentPOIdStr,
@@ -547,21 +777,23 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                     itemname: item.itemname,
                     itemcode: item.itemcode,
                     itemtype: item.itemtype,
-                    category: item.category, // New Field
-                    unit: item.unit,         // New Field
-                    gst: item.gst,           // New Field
+                    category: item.category,
+                    unit: item.unit,
+                    gst: item.gst,
                     sgst: item.sgst,
                     cgst: item.cgst,
                     igst: item.igst,
                     quantity: Number(item.quantity),
-                    price: Number(item.price), // Base Price
-                    unitPriceWithTax: Number(item.unitPriceWithTax), // New Field
-                    total: Number(item.total), // New Field (Line Total)
+                    price: Number(item.price),
+                    unitPriceWithTax: Number(item.unitPriceWithTax),
+                    total: Number(item.total),
+                    make: item.make,
+                    dimension: item.dimension,
                     postatus: 'Pending',
                     year: new Date().getFullYear().toString(),
                     colid: global1.colid,
                     user: global1.user,
-                    storereqid: item.storereqid, // Link to Store Request
+                    storereqid: item.storereqid,
                     storeid: item.storeid,
                     storename: item.storename,
                     departmentname: item.departmentname
@@ -569,13 +801,12 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
             }
 
             alert(isEditMode ? 'PO Updated Successfully' : 'PO Created Successfully');
-            // Reset
             setPoItems([]);
             setSelectedVendor('');
             setIsEditMode(false);
             setEditingPOId(null);
             setEditingPOObj(null);
-            setTabValue(2);
+            setTabValue(4);
             fetchPOs();
         } catch (error) {
             console.error('Error saving PO:', error);
@@ -599,8 +830,7 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
 
     const handleDynamicSendBack = async (poId) => {
         const remarks = prompt("Please provide a reason for sending this PO back:");
-        if (remarks === null) return; // User cancelled
-
+        if (remarks === null) return;
         try {
             await ep1.post('/api/v2/sendBackDynamicStep2', {
                 id: poId,
@@ -617,39 +847,27 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
 
     const handleViewPO = async (po) => {
         let poDataToView = { ...po };
-
-        // Fix: Fetch Creator Name if missing
-        if (!poDataToView.creatorName || poDataToView.creatorName.includes('@')) {
-            if (poDataToView.user === global1.user && global1.name) {
-                poDataToView.creatorName = global1.name;
-            }
-        }
+        const vendRes = await ep1.get(`/api/v2/getallvendords2?colid=${global1.colid}`);
+        const vendorsList = vendRes.data.data.vendors || vendRes.data.data || [];
+        const vendorObj = vendorsList.find(v => v._id === po.vendorid) || po.vendor;
+        setViewVendorData(vendorObj);
 
         setViewPOData(poDataToView);
         setOpenViewModal(true);
         setViewPOItems([]);
-        setViewVendorData(null);
         setViewVendorSchedules([]);
         setViewBudgetSummary([]);
         setIsPoDetailsLoading(true);
         setIsAmendment(false);
 
         try {
-            // 1. Fetch Items
             const poItemsRes = await ep1.get(`/api/v2/getallstorepoitemsds2?colid=${global1.colid}`);
             const allPoItems = poItemsRes.data.data.poItems || [];
             const myItems = allPoItems.filter(i => i.poid === po.poid);
             setViewPOItems(myItems);
 
-            // 2. Fetch Vendor Details & Schedules
             const vId = po.vendorid;
             if (vId) {
-                // Vendor Basic Info
-                const vRes = await ep1.get(`/api/v2/getvendordsbyid2?id=${vId}`);
-                if (vRes.data && vRes.data.data && vRes.data.data.vendor) {
-                    setViewVendorData(vRes.data.data.vendor);
-                }
-
                 if (po.vendorid) {
                     const vpsRes = await ep1.get(`/api/v2/getallvendorpayschds?colid=${global1.colid}&vendorid=${po.vendorid}`);
                     const scheduleData = vpsRes.data.data?.results || vpsRes.data.data || [];
@@ -657,12 +875,10 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                 }
             }
 
-            // 3. Fetch Budget for each unique category/dept
             const budgetRequests = [];
             const summaryMap = new Map();
 
             myItems.forEach(item => {
-                // FALLBACK: If item.category is missing, look it up in the master allItems list
                 let category = item.category;
                 if (!category) {
                     const masterMatch = allItems.find(mi => mi.itemname === item.itemname || mi._id === item.itemid || mi.itemcode === item.itemcode);
@@ -706,33 +922,19 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
         }
     };
 
-    const fetchSpecificVendor = async (id) => {
-        if (!id) return;
-        try {
-            const res = await ep1.get(`/api/v2/getvendordsbyid2?id=${id}`);
-            if (res.data && res.data.data && res.data.data.vendor) {
-                setViewVendorData(res.data.data.vendor);
-            }
-        } catch (e) { console.error(e); }
-    }
-
     const handlePrint = () => {
         const printContent = document.getElementById('printable-po-area');
         if (printContent) {
             const printWindow = window.open('', '', 'height=800,width=800');
             printWindow.document.write('<html><head><title>Print PO</title>');
-
-            // Copy Styles
             const styles = document.head.querySelectorAll('style, link[rel="stylesheet"]');
             styles.forEach(style => {
                 printWindow.document.head.appendChild(style.cloneNode(true));
             });
-
             printWindow.document.write('</head><body >');
             printWindow.document.write(printContent.innerHTML);
             printWindow.document.write('</body></html>');
             printWindow.document.close();
-            // Wait for styles to apply (especially links) before printing
             setTimeout(() => {
                 printWindow.focus();
                 printWindow.print();
@@ -745,45 +947,114 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
         setOpenPreviewModal(true);
     };
 
-    const handleHoldPR = async (row) => {
-        if (!window.confirm("Are you sure you want to put this PR on Hold?")) return;
+    const handleHoldPR = (row) => {
+        setSelectedPRs([]);
+        setHoldRejectAction('Hold');
+        setHoldRejectRow(row);
+        setHoldRejectReasonText('');
+        setHoldRejectDialogOpen(true);
+    };
+
+    const handleRejectPR = (row) => {
+        setSelectedPRs([]);
+        setHoldRejectAction('Rejected');
+        setHoldRejectRow(row);
+        setHoldRejectReasonText('');
+        setHoldRejectDialogOpen(true);
+    };
+
+    const handleHoldRejectConfirm = async () => {
+        if (!holdRejectReasonText.trim()) return;
         try {
-            await ep1.post(`/api/v2/updatestorerequisationds2?id=${row._id}`, { reqstatus: 'Hold' });
-            alert("PR Status updated to Hold");
-            fetchStoreRequests(paginationModel.page + 1, paginationModel.pageSize);
+            const updatePayload = { reqstatus: holdRejectAction };
+            if (holdRejectAction === 'Hold') {
+                updatePayload.holdreason = holdRejectReasonText.trim();
+            } else {
+                updatePayload.rejectreason = holdRejectReasonText.trim();
+            }
+            const rowsToUpdate = holdRejectRow ? [holdRejectRow] : selectedPRs;
+            for (const row of rowsToUpdate) {
+                await ep1.post(`/api/v2/updatestorerequisationds2?id=${row._id}`, updatePayload);
+            }
+            alert(`${rowsToUpdate.length} PR(s) updated to ${holdRejectAction}`);
+            setHoldRejectDialogOpen(false);
+            setSelectedPRs([]);
+            setHoldRejectRow(null);
+            refreshPrTables();
         } catch (error) {
             console.error(error);
             alert("Failed to update status");
         }
     };
 
-    const handleRejectPR = async (row) => {
-        if (!window.confirm("Are you sure you want to Reject this PR?")) return;
-        try {
-            await ep1.post(`/api/v2/updatestorerequisationds2?id=${row._id}`, { reqstatus: 'Rejected' });
-            alert("PR Status updated to Rejected");
-            fetchStoreRequests(paginationModel.page + 1, paginationModel.pageSize);
-        } catch (error) {
-            console.error(error);
-            alert("Failed to update status");
+    const handlePrintSelectedPRs = () => {
+        if (selectedPRs.length === 0) {
+            alert('Please select at least one PR to print.');
+            return;
         }
+        const grouped = {};
+        selectedPRs.forEach(pr => {
+            const key = pr.prnumber || `NO_PR_${pr._id}`;
+            if (!grouped[key]) grouped[key] = [];
+            grouped[key].push(pr);
+        });
+        const printWindow = window.open('', '', 'height=800,width=800');
+        printWindow.document.write('<html><head><title>Print Selected PRs</title>');
+        printWindow.document.write('</head><body><div id="print-root"></div></body></html>');
+        printWindow.document.close();
+        const root = createRoot(printWindow.document.getElementById('print-root'));
+        const prGroups = Object.entries(grouped);
+        root.render(
+            <>
+                {prGroups.map(([prNumber, items], idx) => (
+                    <div key={prNumber} style={idx > 0 ? { pageBreakBefore: 'always' } : {}}>
+                        <PRTemplate2
+                            requestData={items[0]}
+                            items={items}
+                            prNumber={prNumber.startsWith('NO_PR_') ? '---' : prNumber}
+                            instituteName={instName}
+                            instituteAddress={instAddress}
+                            institutePhone={instPhone}
+                            createdByName={items[0]?.name || items[0]?.creatorName || 'Unknown'}
+                        />
+                    </div>
+                ))}
+            </>
+        );
+        setTimeout(() => {
+            printWindow.focus();
+            printWindow.print();
+        }, 1000);
+    };
+
+    const handleBulkHold = () => {
+        if (selectedPRs.length === 0) return;
+        setHoldRejectAction('Hold');
+        setHoldRejectRow(null);
+        setHoldRejectReasonText('');
+        setHoldRejectDialogOpen(true);
+    };
+
+    const handleBulkReject = () => {
+        if (selectedPRs.length === 0) return;
+        setHoldRejectAction('Rejected');
+        setHoldRejectRow(null);
+        setHoldRejectReasonText('');
+        setHoldRejectDialogOpen(true);
     };
 
     const handleResumePR = async (row) => {
         if (!window.confirm("Are you sure you want to Resume/Un-hold this PR?")) return;
         try {
-            await ep1.post(`/api/v2/updatestorerequisationds2?id=${row._id}`, { reqstatus: 'Approved' });
-            alert("PR Status updated to Approved. You can now Assign or add it to PO.");
-            fetchStoreRequests(paginationModel.page + 1, paginationModel.pageSize);
+            await ep1.post(`/api/v2/updatestorerequisationds2?id=${row._id}`, { reqstatus: 'Pending' });
+            alert("PR Status updated to Pending.");
+            refreshPrTables();
         } catch (error) {
             console.error(error);
             alert("Failed to update status");
         }
     };
 
-    // ... (keep handleSavePO etc.)
-
-    // Assignment State (for Managers/Admins)
     const [assignDialogOpen, setAssignDialogOpen] = useState(false);
     const [selectedReqForAssign, setSelectedReqForAssign] = useState(null);
     const [usersList, setUsersList] = useState([]);
@@ -791,8 +1062,7 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
 
     const fetchUsers = async () => {
         try {
-            // Fetch users for assignment (OE users)
-            const res = await ep1.get(`/api/v2/getOEUsers2?colid=${global1.colid}`); // Now fetches actual OEs
+            const res = await ep1.get(`/api/v2/getOEUsers2?colid=${global1.colid}`);
             if (res.data && res.data.data) {
                 setUsersList(res.data.data);
             }
@@ -806,36 +1076,36 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
     };
 
     const handleAssignConfirm = async () => {
-        if (!selectedOEUser || !selectedReqForAssign) return;
-
+        const rowsToAssign = selectedReqForAssign ? [selectedReqForAssign] : selectedPRs;
+        if (!selectedOEUser || rowsToAssign.length === 0) return;
         const userObj = usersList.find(u => u.email === selectedOEUser);
-
         try {
-            await ep1.post('/api/v2/addprassigneds2', {
-                name: global1.name,
-                user: global1.user, // Creator (Purchase Officer/Admin)
-                colid: global1.colid,
-                prassigneemail: userObj.email,
-                prassignename: userObj.name,
-                storereqid: selectedReqForAssign._id,
-                storename: selectedReqForAssign.store || 'Main Store', // Fallback
-                status: 'Assigned'
-            });
-            alert("Assigned Successfully");
+            for (const row of rowsToAssign) {
+                await ep1.post('/api/v2/addprassigneds2', {
+                    name: global1.name,
+                    user: global1.user,
+                    colid: global1.colid,
+                    prassigneemail: userObj.email,
+                    prassignename: userObj.name,
+                    storereqid: row._id,
+                    storename: row.store || 'Main Store',
+                    status: 'Assigned'
+                });
+            }
+            alert(`${rowsToAssign.length} PR(s) assigned successfully`);
             setAssignDialogOpen(false);
             setSelectedReqForAssign(null);
+            setSelectedPRs([]);
             setSelectedOEUser('');
-            // Refresh list
-            fetchStoreRequests(paginationModel.page + 1, paginationModel.pageSize);
+            refreshPrTables();
         } catch (error) {
             console.error(error);
             alert("Failed to assign");
         }
     };
 
-    const [poCreationMode, setPoCreationMode] = useState('NEW'); // 'NEW' or 'EXISTING'
+    const [poCreationMode, setPoCreationMode] = useState('NEW');
 
-    // Fetch available budget for a given category
     const fetchAvailableBudget = async (category, department) => {
         if (!category) {
             setAvailableBudget(null);
@@ -854,12 +1124,11 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
     };
 
     const handleOpenAddToPOModal = async (reqRow) => {
-        setOpenPOModal(true); // Open immediately for snappiness
+        setOpenPOModal(true);
         setSelectedPRForPO(reqRow);
         setAvailableBudget(null);
         setBudgetCategory('');
 
-        // Fetch catalogs if missing
         if (vendors.length === 0) fetchVendors();
         let localAllItems = allItems;
         if (localAllItems.length === 0) {
@@ -871,7 +1140,6 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
         }
         if (vendorItems.length === 0) fetchVendorItems();
 
-        // Resolve category from PR or fallback to master items
         let prCategory = reqRow.category;
         if (!prCategory && localAllItems.length > 0) {
             const mItem = localAllItems.find(i => i._id === reqRow.itemid || i.itemname === reqRow.itemname || i.item === reqRow.itemname);
@@ -879,16 +1147,13 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
         }
         reqRow.computedCategory = prCategory;
 
-        // Fetch budget for this category & department
         if (prCategory) {
             fetchAvailableBudget(prCategory, reqRow.departmentname);
         }
 
-        // Guarantee POs are fetched regardless of currently active tab!
         try {
-            const res = await ep1.get(`/api/v2/getallstorepoorderds2?colid=${global1.colid}`); // un-paginated fetch to get ALL drafts
-            const allPOsUnpaginated = res.data.data.pos || [];
-
+            const res = await ep1.get(`/api/v2/getallstorepoorderds2?colid=${global1.colid}`);
+            const allPOsUnpaginated = res.data.data.poOrders || res.data.data.pos || [];
             setPoCreationMode('NEW');
             setPoModalVendor('');
             setMatchingDraftPOs(allPOsUnpaginated.filter(po => po.postatus === 'Draft'));
@@ -897,8 +1162,8 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
             setSelectedItem('');
             setSelectedItemDetails(null);
             setNewItemPrice('');
-
-            // Sync background PO state
+            setNewItemMake('');
+            setNewItemDimension('');
             setPurchaseOrders(allPOsUnpaginated.map(p => ({ ...p, id: p._id })));
         } catch (e) {
             console.error("Critical failure fetching draft POs for modal:", e);
@@ -924,16 +1189,12 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
 
     const resolveVendorItemMapping = (vendorId) => {
         if (vendorId && selectedPRForPO) {
-            // Filter vendor items for this vendor
             const vendorItemsForVendor = vendorItems.filter(vi => vi.vendorid === vendorId);
-
-            // Step 1: Try to find mapping directly by itemid (from PR) or itemname (from PR)
             let vItem = vendorItemsForVendor.find(vi =>
                 (vi.itemid && vi.itemid === selectedPRForPO.itemid) ||
                 (vi.item && (vi.item === selectedPRForPO.itemname || vi.item === selectedPRForPO.name))
             );
 
-            // Step 2: Fallback to allItems if direct mapping wasn't resolved
             if (!vItem && allItems.length > 0) {
                 const masterItem = allItems.find(i => i.itemcode === selectedPRForPO.itemcode || i.itemname === selectedPRForPO.itemname);
                 if (masterItem) {
@@ -952,11 +1213,15 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                 setSelectedItem('');
                 setSelectedItemDetails(null);
                 setNewItemPrice('');
+                setNewItemMake('');
+                setNewItemDimension('');
             }
         } else {
             setSelectedItem('');
             setSelectedItemDetails(null);
             setNewItemPrice('');
+            setNewItemMake('');
+            setNewItemDimension('');
         }
     };
 
@@ -991,7 +1256,6 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
             let targetPOIdStr = selectedDraftPO;
 
             if (poCreationMode === 'NEW') {
-                // Generate sequential PO number: PO-{YYYY}{MM}{seq}
                 const poDate = new Date();
                 const poYYYY = poDate.getFullYear();
                 const poMM = String(poDate.getMonth() + 1).padStart(2, '0');
@@ -1061,19 +1325,22 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                 price: basePrice,
                 unitPriceWithTax: unitPriceWithTax,
                 total: totalLineAmount,
+                make: newItemMake,
+                dimension: newItemDimension,
                 postatus: 'Draft',
                 year: new Date().getFullYear().toString(),
                 colid: global1.colid,
                 user: global1.user,
                 storereqid: selectedPRForPO._id,
-                departmentname: selectedPRForPO.departmentname || '', // Crucial for budget tracking
+                departmentname: selectedPRForPO.departmentname || '',
                 storeid: selectedPRForPO.storeid,
                 storename: selectedPRForPO.store || 'Main Store'
             });
 
             alert('Added to PO Successfully. You can view/edit it in Manage POs -> Draft.');
             setOpenPOModal(false);
-            fetchStoreRequests(paginationModel.page + 1, paginationModel.pageSize);
+            setNewItemDimension('');
+            refreshPrTables();
             fetchPOs();
         } catch (error) {
             console.error(error);
@@ -1081,31 +1348,33 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
         }
     };
 
-    // Dynamic Column Generator
     const generateColumns = (data, context) => {
-        if (!data || data.length === 0) return [];
-        const keys = Object.keys(data[0]);
+        const fallbackKeysByContext = {
+            storeRequests: ['store', 'storeid', 'reqdate', 'quantity', 'orderedQuantity', 'reqstatus', 'prnumber', 'itemname', 'itemcode', 'departmentname'],
+            assignedRequests: ['assignedToName', 'store', 'storeid', 'reqdate', 'quantity', 'orderedQuantity', 'reqstatus', 'prnumber', 'itemname', 'itemcode', 'departmentname'],
+            historyRequests: ['store', 'storeid', 'reqdate', 'quantity', 'orderedQuantity', 'reqstatus', 'prnumber', 'itemname', 'itemcode', 'departmentname'],
+            purchaseOrders: ['poid', 'vendor', 'postatus', 'price', 'creatorName', 'updatedate'],
+            poItems: ['itemname', 'itemcode', 'quantity', 'price', 'total', 'make', 'dimension']
+        };
+        const keys = data && data.length > 0 ? Object.keys(data[0]) : (fallbackKeysByContext[context] || []);
+        if (keys.length === 0) return [];
         const cols = keys
             .filter(key => key !== '_id' && key !== 'colid' && key !== 'id' && key !== '__v'
-                && key !== 'approvalLog' && key !== 'level' && key !== 'level1_status' && key !== 'level2_status') // Hide legacy/complex fields
+                && key !== 'approvalLog' && key !== 'level' && key !== 'level1_status' && key !== 'level2_status')
             .map(key => {
-                // ... (keep earlier formatting logic for Date/Chips)
                 const colDef = {
                     field: key,
                     headerName: key.charAt(0).toUpperCase() + key.slice(1),
-                    width: 150
+                    width: getColumnWidth(key),
+                    minWidth: Math.min(getColumnWidth(key), 140),
+                    headerAlign: 'center',
+                    align: 'center',
                 };
-
-                // Date Formatting
                 if (key.toLowerCase().includes('date')) {
                     colDef.valueFormatter = (params) => {
-                        if (!params.value) return 'N/A';
-                        const date = new Date(params.value);
-                        return isNaN(date.getTime()) ? params.value : date.toLocaleDateString('en-GB');
+                        return formatDateValue(params.value);
                     };
                 }
-
-                // Status Chips
                 if (key === 'postatus' || key === 'reqstatus' || key.includes('status') || key === 'approvalStatus') {
                     colDef.renderCell = (params) => (
                         <Chip
@@ -1118,29 +1387,39 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                         />
                     );
                 }
-
                 return colDef;
             });
 
-        // Add Actions Column for Store Requests
-        if (context === 'storeRequests') {
+        if (context === 'assignedRequests') {
+            const assignedFieldIndex = cols.findIndex(col => col.field === 'assignedToName' || col.field === 'assignedTo');
+            if (assignedFieldIndex >= 0) cols.splice(assignedFieldIndex, 1);
+
+            cols.unshift({
+                field: 'assignedToName',
+                headerName: 'Assigned To',
+                width: 240,
+                minWidth: 220,
+                headerAlign: 'center',
+                align: 'center',
+                renderCell: (params) => params.row.assignedToName || params.row.assignedTo || 'N/A'
+            });
+        }
+
+        if (context === 'storeRequests' || context === 'assignedRequests') {
             cols.push({
                 field: 'actions',
                 headerName: 'Actions',
-                width: 550,
+                width: 680,
+                minWidth: 640,
+                headerAlign: 'center',
+                align: 'center',
                 renderCell: (params) => {
                     const isManager = currentRole === 'Purchasepu' || currentRole === 'Admin' || currentRole === "All" || currentRole === 'Purchase';
                     const isAssigned = params.row.reqstatus === 'Assigned';
                     const isCompleted = params.row.reqstatus === 'Completed';
-
                     const isRejected = params.row.reqstatus === 'Rejected';
                     const isHold = params.row.reqstatus === 'Hold';
-
-                    // Purchasepu sees Assign / Reassign if not completed, rejected, or on hold
                     const canAssign = isManager && !isCompleted && !isRejected && !isHold;
-
-                    // The execution roles ONLY see Add To PO. Managers also see it.
-                    // Only allowed if not completed, rejected, or on hold, and is assigned (or is manager)
                     const canAddToPO = !isCompleted && !isRejected && !isHold && (isAssigned || isManager);
 
                     return (
@@ -1153,7 +1432,6 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                                     {isAssigned ? 'Reassign' : 'Assign'}
                                 </Button>
                             )}
-
                             {canAddToPO && (
                                 <>
                                     <Button variant="outlined" color="primary" size="small" sx={{ whiteSpace: 'nowrap' }} onClick={() => handleOpenAddToPOModal(params.row)}>
@@ -1164,7 +1442,6 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                                     </Button>
                                 </>
                             )}
-
                             {!['Completed', 'Rejected', 'Hold', 'Delivered'].includes(params.row.reqstatus) && (
                                 <>
                                     <Button variant="contained" color="warning" size="small" onClick={() => handleHoldPR(params.row)}>
@@ -1175,7 +1452,6 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                                     </Button>
                                 </>
                             )}
-
                             {(params.row.reqstatus === 'Hold' || params.row.reqstatus === 'Rejected') && (
                                 <Button variant="contained" color="success" size="small" onClick={() => handleResumePR(params.row)}>
                                     Resume
@@ -1186,12 +1462,14 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                 }
             });
         }
-
         if (context === 'poItems') {
             cols.push({
                 field: 'actions',
                 headerName: 'Actions',
-                width: 150,
+                width: 180,
+                minWidth: 170,
+                headerAlign: 'center',
+                align: 'center',
                 renderCell: (params) => {
                     const status = params.row.postatus || (editingPOObj?.postatus);
                     const canRemove = params.row.isNew !== false || status === 'Draft';
@@ -1201,25 +1479,20 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                 }
             });
         }
-
         if (context === 'purchaseOrders') {
             cols.push({
                 field: 'actions',
                 headerName: 'Approval',
-                width: 350,
+                width: 520,
+                minWidth: 480,
+                headerAlign: 'center',
+                align: 'center',
                 renderCell: (params) => {
                     const po = params.row;
                     const currentStep = po.currentStep || 1;
                     const status = po.postatus;
-
-                    // Find config for current step (1-based index in PO, 0-based in array if sorted? No, stepNumber corresponds)
-                    // Config is array of objects { stepNumber, approverEmail, ... }
                     const stepConfig = approvalConfig.find(s => s.stepNumber === currentStep);
-
-                    // Check if currentUser is the approver
                     const canApprove = stepConfig && stepConfig.approverEmail === global1.user && status !== 'Approved' && status !== 'Draft' && status !== 'EditRequested';
-
-                    // Approval Info
                     let infoText = "";
                     if (status === 'Draft') infoText = "Draft Mode";
                     else if (status === 'Approved') infoText = "Fully Approved";
@@ -1232,83 +1505,30 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                                 {infoText}
                             </Typography>
                             <Box display="flex" gap={1}>
-                                <Button
-                                    variant="contained"
-                                    color="secondary"
-                                    size="small"
-                                    onClick={() => handleViewPO(po)}
-                                >
-                                    View / Print
-                                </Button>
+                                <Button variant="contained" color="secondary" size="small" onClick={() => handleViewPO(po)}>View / Print</Button>
+                                {global1.role === 'Purchasepu' && (
+                                    <Button variant="outlined" color="error" size="small" onClick={() => handleDeletePO(po)}>Delete PO</Button>
+                                )}
                                 {status === 'Draft' && (
                                     <>
-                                        <Button
-                                            variant="contained"
-                                            color="primary"
-                                            size="small"
-                                            onClick={() => handleEditPO(po)}
-                                        >
-                                            Edit Draft
-                                        </Button>
-                                        <Button
-                                            variant="contained"
-                                            color="success"
-                                            size="small"
-                                            onClick={() => handleSubmitPO(po)}
-                                        >
-                                            Submit
-                                        </Button>
+                                        <Button variant="contained" color="primary" size="small" onClick={() => handleEditPO(po)}>Edit Draft</Button>
+                                        <Button variant="contained" color="success" size="small" onClick={() => handleSubmitPO(po)}>Submit</Button>
                                     </>
                                 )}
                                 {status === 'Submitted' && (currentRole === 'PE' || currentRole === 'SPE') && (
-                                    <Button
-                                        variant="outlined"
-                                        color="warning"
-                                        size="small"
-                                        onClick={() => handleRequestEdit(po)}
-                                    >
-                                        Request Edit
-                                    </Button>
+                                    <Button variant="outlined" color="warning" size="small" onClick={() => handleRequestEdit(po)}>Request Edit</Button>
                                 )}
                                 {status === 'EditRequested' && currentRole !== 'PE' && currentRole !== 'SPE' && (
-                                    <Button
-                                        variant="contained"
-                                        color="info"
-                                        size="small"
-                                        onClick={() => handleApproveEditRequest(po)}
-                                    >
-                                        Approve Edit
-                                    </Button>
+                                    <Button variant="contained" color="info" size="small" onClick={() => handleApproveEditRequest(po)}>Approve Edit</Button>
                                 )}
                                 {status !== 'Draft' && status !== 'Approved' && status !== 'EditRequested' && currentRole !== 'PE' && currentRole !== 'SPE' && (
-                                    <Button
-                                        variant="contained"
-                                        color="warning"
-                                        size="small"
-                                        onClick={() => handleEditPO(po)}
-                                    >
-                                        Manager Edit
-                                    </Button>
+                                    <Button variant="contained" color="warning" size="small" onClick={() => handleEditPO(po)}>Manager Edit</Button>
                                 )}
                                 {canApprove && (
                                     <>
-                                        <Button
-                                            variant="contained"
-                                            color="primary"
-                                            size="small"
-                                            onClick={() => handleDynamicVerify(po._id)} // Using _id dynamically
-                                        >
-                                            Verify Step {currentStep}
-                                        </Button>
+                                        <Button variant="contained" color="primary" size="small" onClick={() => handleDynamicVerify(po._id)}>Verify Step {currentStep}</Button>
                                         {currentStep > 1 && (
-                                            <Button
-                                                variant="contained"
-                                                color="error"
-                                                size="small"
-                                                onClick={() => handleDynamicSendBack(po._id)} // Using _id dynamically
-                                            >
-                                                Send Back
-                                            </Button>
+                                            <Button variant="contained" color="error" size="small" onClick={() => handleDynamicSendBack(po._id)}>Send Back</Button>
                                         )}
                                     </>
                                 )}
@@ -1318,32 +1538,29 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                 }
             });
         }
-
         if (context === 'historyRequests') {
             cols.push({
                 field: 'actions',
                 headerName: 'Actions',
-                width: 150,
+                width: 180,
+                minWidth: 170,
+                headerAlign: 'center',
+                align: 'center',
                 renderCell: (params) => (
-                    <Button variant="contained" color="info" size="small" onClick={() => handlePreviewPR(params.row)}>
-                        Preview
-                    </Button>
+                    <Button variant="contained" color="info" size="small" onClick={() => handlePreviewPR(params.row)}>Preview</Button>
                 )
             });
         }
-
         return cols;
     };
-
-    const storeReqColumns = generateColumns(storeRequests, 'storeRequests');
-    const poItemsColumns = generateColumns(poItems, 'poItems');
-    const poColumns = generateColumns(purchaseOrders, 'purchaseOrders');
 
     return (
         <Box p={3} sx={{ height: '85vh', width: '100%' }}>
             <Typography variant="h4" gutterBottom>Purchase Cell Dashboard</Typography>
-            <Tabs value={tabValue} onChange={(e, v) => setTabValue(v)} sx={{ mb: 3 }}>
+            <Tabs value={tabValue} onChange={(e, v) => setTabValue(v)} sx={{ mb: 3 }} variant="scrollable" scrollButtons="auto">
                 <Tab label="Store Requests" />
+                <Tab label="PR Assigned" />
+                <Tab label="PR Pending" />
                 <Tab label={isEditMode ? "Edit PO" : "Create Empty Draft PO"} />
                 <Tab label="Manage POs" />
                 {(global1.role === 'Purchase' || global1.role === 'Admin' || global1.role === 'Purchasepu') && <Tab label="Imprest Approval" />}
@@ -1351,22 +1568,133 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
             </Tabs>
 
             {tabValue === 0 && (
-                <Paper sx={{ height: 600, width: '100%' }}>
-                    <DataGrid
-                        rows={storeRequests}
-                        columns={storeReqColumns}
-                        pageSizeOptions={[10, 25, 50]}
-                        paginationModel={paginationModel}
-                        onPaginationModelChange={setPaginationModel}
-                        paginationMode="server"
-                        rowCount={rowCount}
-                        loading={loading}
-                        disableSelectionOnClick
-                    />
-                </Paper>
+                <Box>
+                    <Box sx={{ mb: 2, display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+                        <TextField
+                            size="small"
+                            label="Search Store Requests"
+                            value={storeRequestSearch}
+                            onChange={(e) => {
+                                setStoreRequestSearch(e.target.value);
+                                setSelectedPRs([]);
+                                setPaginationModel(prev => ({ ...prev, page: 0 }));
+                            }}
+                            sx={{ minWidth: 280 }}
+                        />
+                        <Button variant="contained" color="primary" disabled={selectedPRs.length === 0} onClick={() => handleOpenAssignDialog(null)}>
+                            Bulk Assign ({selectedPRs.length})
+                        </Button>
+                        <Button variant="contained" color="warning" disabled={selectedPRs.length === 0} onClick={handleBulkHold}>
+                            Bulk Hold ({selectedPRs.length})
+                        </Button>
+                        <Button variant="contained" color="error" disabled={selectedPRs.length === 0} onClick={handleBulkReject}>
+                            Bulk Reject ({selectedPRs.length})
+                        </Button>
+                        <Button variant="outlined" startIcon={<FileDownloadIcon />} onClick={handleExportStoreRequests}>
+                            Export
+                        </Button>
+                        <Button variant="contained" color="secondary" disabled={selectedPRs.length === 0} onClick={handlePrintSelectedPRs}>
+                            🖨️ Print Selected ({selectedPRs.length})
+                        </Button>
+                    </Box>
+                    <Paper sx={{ height: 600, width: '100%', overflow: 'hidden' }}>
+                        <DataGrid
+                            rows={storeRequests}
+                            columns={generateColumns(storeRequests, 'storeRequests')}
+                            pageSizeOptions={[10, 25, 50, 100]}
+                            paginationModel={paginationModel}
+                            onPaginationModelChange={setPaginationModel}
+                            paginationMode="server"
+                            rowCount={rowCount}
+                            loading={loading}
+                            disableSelectionOnClick
+                            checkboxSelection
+                            onRowSelectionModelChange={(newSelection) => {
+                                const selectedData = newSelection.map(id => storeRequests.find(row => row.id === id)).filter(Boolean);
+                                setSelectedPRs(selectedData);
+                            }}
+                            rowSelectionModel={selectedPRs.map(pr => pr.id)}
+                            sx={wideDataGridSx}
+                        />
+                    </Paper>
+                </Box>
             )}
 
             {tabValue === 1 && (
+                <Box>
+                    <Typography variant="h6" gutterBottom>PR Assigned</Typography>
+                    <Box sx={{ mb: 2, display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+                        <Button variant="contained" color="primary" disabled={selectedPRs.length === 0} onClick={() => handleOpenAssignDialog(null)}>
+                            Bulk Re-Assign ({selectedPRs.length})
+                        </Button>
+                        <Button variant="contained" color="secondary" disabled={selectedPRs.length === 0} onClick={handlePrintSelectedPRs}>
+                            Bulk PR Print ({selectedPRs.length})
+                        </Button>
+                    </Box>
+                    <Paper sx={{ height: 600, width: '100%', overflow: 'hidden' }}>
+                        <DataGrid
+                            rows={prAssignedRequests}
+                            columns={generateColumns(prAssignedRequests, 'assignedRequests')}
+                            pageSizeOptions={[10, 25, 50, 100]}
+                            paginationModel={prAssignedPaginationModel}
+                            onPaginationModelChange={setPrAssignedPaginationModel}
+                            paginationMode="server"
+                            rowCount={prAssignedRowCount}
+                            loading={prAssignedLoading}
+                            disableSelectionOnClick
+                            checkboxSelection
+                            onRowSelectionModelChange={(newSelection) => {
+                                const selectedData = newSelection.map(id => prAssignedRequests.find(row => row.id === id)).filter(Boolean);
+                                setSelectedPRs(selectedData);
+                            }}
+                            rowSelectionModel={selectedPRs.map(pr => pr.id)}
+                            sx={wideDataGridSx}
+                        />
+                    </Paper>
+                </Box>
+            )}
+
+            {tabValue === 2 && (
+                <Box>
+                    <Typography variant="h6" gutterBottom>PR Pending</Typography>
+                    <Box sx={{ mb: 2, display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+                        <Button variant="contained" color="primary" disabled={selectedPRs.length === 0} onClick={() => handleOpenAssignDialog(null)}>
+                            Bulk Assign ({selectedPRs.length})
+                        </Button>
+                        <Button variant="contained" color="warning" disabled={selectedPRs.length === 0} onClick={handleBulkHold}>
+                            Bulk Hold ({selectedPRs.length})
+                        </Button>
+                        <Button variant="contained" color="error" disabled={selectedPRs.length === 0} onClick={handleBulkReject}>
+                            Bulk Reject ({selectedPRs.length})
+                        </Button>
+                        <Button variant="contained" color="secondary" disabled={selectedPRs.length === 0} onClick={handlePrintSelectedPRs}>
+                            Print Selected ({selectedPRs.length})
+                        </Button>
+                    </Box>
+                    <Paper sx={{ height: 600, width: '100%', overflow: 'hidden' }}>
+                        <DataGrid
+                            rows={prPendingRequests}
+                            columns={generateColumns(prPendingRequests, 'storeRequests')}
+                            pageSizeOptions={[10, 25, 50, 100]}
+                            paginationModel={prPendingPaginationModel}
+                            onPaginationModelChange={setPrPendingPaginationModel}
+                            paginationMode="server"
+                            rowCount={prPendingRowCount}
+                            loading={prPendingLoading}
+                            disableSelectionOnClick
+                            checkboxSelection
+                            onRowSelectionModelChange={(newSelection) => {
+                                const selectedData = newSelection.map(id => prPendingRequests.find(row => row.id === id)).filter(Boolean);
+                                setSelectedPRs(selectedData);
+                            }}
+                            rowSelectionModel={selectedPRs.map(pr => pr.id)}
+                            sx={wideDataGridSx}
+                        />
+                    </Paper>
+                </Box>
+            )}
+
+            {tabValue === 3 && (
                 <Box>
                     <Grid container spacing={2} sx={{ mb: 3 }}>
                         <Grid item xs={12} md={4}>
@@ -1395,20 +1723,14 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                                         onChange={(event, newValue) => {
                                             setActiveStoreRequestId(newValue ? newValue._id : null);
                                             if (newValue && selectedVendor) {
-                                                // Try direct match in filteredItems
                                                 let vItem = filteredItems.find(vi =>
                                                     (vi.itemid && vi.itemid === newValue.itemid) ||
                                                     (vi.item && (vi.item === newValue.itemname || vi.item === newValue.name))
                                                 );
-
-                                                // Fallback to allItems if direct mapping wasn't resolved
                                                 if (!vItem && allItems.length > 0) {
                                                     const masterItem = allItems.find(i => i.itemcode === newValue.itemcode || i.itemname === newValue.itemname);
-                                                    if (masterItem) {
-                                                        vItem = filteredItems.find(vi => vi.itemid === masterItem._id);
-                                                    }
+                                                    if (masterItem) vItem = filteredItems.find(vi => vi.itemid === masterItem._id);
                                                 }
-
                                                 if (vItem) {
                                                     setSelectedItem(vItem._id);
                                                     setSelectedItemDetails(vItem);
@@ -1441,7 +1763,6 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                                         onChange={(event, newValue) => {
                                             const vItemId = newValue ? newValue._id : '';
                                             setSelectedItem(vItemId);
-
                                             if (newValue) {
                                                 setSelectedItemDetails(newValue);
                                                 const price = Number(newValue.price || 0);
@@ -1451,6 +1772,8 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                                             } else {
                                                 setSelectedItemDetails(null);
                                                 setNewItemPrice('');
+                                                setNewItemMake('');
+                                                setNewItemDimension('');
                                             }
                                         }}
                                         renderInput={(params) => <TextField {...params} label="Select Item" size="small" />}
@@ -1460,66 +1783,70 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                             <Grid item xs={6} md={2}>
                                 <TextField label="Qty" type="number" size="small" fullWidth value={newItemQty} onChange={(e) => setNewItemQty(e.target.value)} />
                             </Grid>
-                            <Grid item xs={6} md={2}>
+                            <Grid item xs={6} sm={2}>
                                 <TextField label="Price" type="number" size="small" fullWidth value={newItemPrice} onChange={(e) => setNewItemPrice(e.target.value)} />
                             </Grid>
-                            <Grid item xs={12} md={2}>
+                            <Grid item xs={6} sm={2}>
+                                <TextField label="Make/Size" size="small" fullWidth value={newItemMake} onChange={(e) => setNewItemMake(e.target.value)} />
+                            </Grid>
+                            <Grid item xs={6} sm={2}>
+                                <TextField label="Dimension" size="small" fullWidth value={newItemDimension} onChange={(e) => setNewItemDimension(e.target.value)} />
+                            </Grid>
+                            <Grid item xs={12} sm={2}>
                                 <Button variant="outlined" onClick={addItemToPO} disabled={!selectedItem} fullWidth>Add Item</Button>
                             </Grid>
                         </Grid>
-
                         <div style={{ height: 300, width: '100%' }}>
-                            {/* Items Table inside Create/Edit Tab - CLIENT SIDE PAGINATION ONLY */}
                             <DataGrid
                                 rows={poItems}
-                                columns={poItemsColumns}
+                                columns={generateColumns(poItems, 'poItems')}
                                 pageSize={5}
                                 rowsPerPageOptions={[5]}
                                 disableSelectionOnClick
-                                pagination
+                                sx={wideDataGridSx}
                             />
                         </div>
                     </Paper>
-
                     <Button variant="contained" color="primary" onClick={handleSavePO}>
                         {isEditMode ? 'Update Purchase Order' : 'Generate Purchase Order'}
                     </Button>
-                    {isEditMode && <Button variant="text" onClick={() => { setIsEditMode(false); setPoItems([]); setTabValue(2); }}>Cancel Edit</Button>}
+                    {isEditMode && <Button variant="text" onClick={() => { setIsEditMode(false); setPoItems([]); setTabValue(4); }}>Cancel Edit</Button>}
                 </Box>
             )}
 
-            {tabValue === 2 && (
-                <Paper sx={{ height: 600, width: '100%' }}>
-                    <DataGrid
-                        rows={purchaseOrders}
-                        columns={poColumns}
-                        pageSizeOptions={[10, 25, 50]}
-                        paginationModel={paginationModel}
-                        onPaginationModelChange={setPaginationModel}
-                        paginationMode="server"
-                        rowCount={rowCount}
-                        loading={loading}
-                        disableSelectionOnClick
-                    />
-                </Paper>
-            )}
-
-            {tabValue === 3 && (
-                <ImprestManagerds2 />
-            )}
-
             {tabValue === 4 && (
+                <Box>
+                    <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
+                        <Button variant="outlined" startIcon={<FileDownloadIcon />} onClick={handleExportPurchaseOrders}>
+                            Export
+                        </Button>
+                    </Box>
+                    <Paper sx={{ height: 600, width: '100%', overflow: 'hidden' }}>
+                        <DataGrid
+                            rows={purchaseOrders}
+                            columns={generateColumns(purchaseOrders, 'purchaseOrders')}
+                            pageSizeOptions={[10, 25, 50, 100]}
+                            paginationModel={paginationModel}
+                            onPaginationModelChange={setPaginationModel}
+                            paginationMode="server"
+                            rowCount={rowCount}
+                            loading={loading}
+                            disableSelectionOnClick
+                            sx={wideDataGridSx}
+                        />
+                    </Paper>
+                </Box>
+            )}
+
+            {tabValue === 5 && <ImprestManagerds2 />}
+
+            {tabValue === 6 && (
                 <Box>
                     <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
                         <Typography variant="h6">PR Status & History</Typography>
                         <FormControl sx={{ minWidth: 200 }}>
                             <InputLabel>Filter by Status</InputLabel>
-                            <Select
-                                value={historyTabStatus}
-                                label="Filter by Status"
-                                onChange={(e) => setHistoryTabStatus(e.target.value)}
-                                size="small"
-                            >
+                            <Select value={historyTabStatus} label="Filter by Status" onChange={(e) => setHistoryTabStatus(e.target.value)} size="small">
                                 <MenuItem value="All">All</MenuItem>
                                 <MenuItem value="Approved">Approved</MenuItem>
                                 <MenuItem value="Assigned">Assigned</MenuItem>
@@ -1530,17 +1857,18 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                             </Select>
                         </FormControl>
                     </Box>
-                    <Paper sx={{ height: 600, width: '100%' }}>
+                    <Paper sx={{ height: 600, width: '100%', overflow: 'hidden' }}>
                         <DataGrid
                             rows={historyRequests}
                             columns={generateColumns(historyRequests, 'historyRequests')}
-                            pageSizeOptions={[10, 25, 50]}
+                            pageSizeOptions={[10, 25, 50, 100]}
                             paginationModel={historyPaginationModel}
                             onPaginationModelChange={setHistoryPaginationModel}
                             paginationMode="server"
                             rowCount={historyRowCount}
                             loading={historyLoading}
                             disableSelectionOnClick
+                            sx={wideDataGridSx}
                         />
                     </Paper>
                 </Box>
@@ -1555,29 +1883,49 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                         <Button onClick={() => setOpenViewModal(false)} sx={{ ml: 1 }}>Close</Button>
                     </Box>
                 </DialogTitle>
-                <DialogContent>
-                    <Box sx={{ mb: 2, p: 2, border: '1px dashed grey', borderRadius: 1 }}>
-                        <Typography variant="subtitle2" gutterBottom>Customize Institution Details (for this print)</Typography>
-                        <Grid container spacing={2}>
-                            <Grid item xs={12} md={6}>
-                                <TextField fullWidth label="Institution Name" size="small" value={instName} onChange={(e) => setInstName(e.target.value)} />
+                <DialogContent dividers sx={{ p: 0, backgroundColor: '#f5f5f5' }}>
+                    <Box sx={{ p: 2, '@media print': { display: 'none' } }}>
+                        <Paper sx={{ p: 2, mb: 2, border: '1px dashed grey' }}>
+                            <Typography variant="subtitle2" sx={{ mb: 1 }}>Select Print Configuration</Typography>
+                            <FormControl fullWidth size="small" sx={{ mb: 2 }}>
+                                <InputLabel>Select Configuration</InputLabel>
+                                <Select
+                                    value={selectedPoConfigId}
+                                    label="Select Configuration"
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        setSelectedPoConfigId(val);
+                                        if (val) {
+                                            const cfg = poPrintConfigs.find(c => c._id === val);
+                                            if (cfg) {
+                                                setInstName(cfg.institutionname || '');
+                                                setInstAddress(cfg.address || '');
+                                                setInstPhone(cfg.phone || '');
+                                                setInstShortName(cfg.shortname || '');
+                                            }
+                                        } else {
+                                            setInstName(''); setInstAddress(''); setInstPhone(''); setInstShortName('');
+                                        }
+                                    }}
+                                >
+                                    <MenuItem value=""><em>None / Manual</em></MenuItem>
+                                    {poPrintConfigs.map(c => (
+                                        <MenuItem key={c._id} value={c._id}>{c.configname}</MenuItem>
+                                    ))}
+                                </Select>
+                            </FormControl>
+                            <Typography variant="subtitle2" sx={{ mb: 1 }}>Or Customize Manually</Typography>
+                            <Grid container spacing={2}>
+                                <Grid item xs={12} sm={6}><TextField fullWidth label="Institution Name" value={instName} onChange={(e) => setInstName(e.target.value)} size="small" /></Grid>
+                                <Grid item xs={12} sm={6}><TextField fullWidth label="Address" value={instAddress} onChange={(e) => setInstAddress(e.target.value)} size="small" /></Grid>
+                                <Grid item xs={4} sm={3}><TextField fullWidth label="Phone" value={instPhone} onChange={(e) => setInstPhone(e.target.value)} size="small" /></Grid>
+                                <Grid item xs={4} sm={3}><TextField fullWidth label="Short Name" value={instShortName} onChange={(e) => setInstShortName(e.target.value)} size="small" /></Grid>
+                                <Grid item xs={4} sm={6}><TextField fullWidth label="Global Make" value={globalMake} onChange={(e) => setGlobalMake(e.target.value)} size="small" helperText="Overrides item make in print" /></Grid>
+                                <Grid item xs={12}>
+                                    <FormControlLabel control={<Switch checked={isAmendment} onChange={(e) => setIsAmendment(e.target.checked)} />} label="Print as Amendment" />
+                                </Grid>
                             </Grid>
-                            <Grid item xs={12} md={6}>
-                                <TextField fullWidth label="Address" size="small" value={instAddress} onChange={(e) => setInstAddress(e.target.value)} />
-                            </Grid>
-                            <Grid item xs={6} md={3}>
-                                <TextField fullWidth label="Phone" size="small" value={instPhone} onChange={(e) => setInstPhone(e.target.value)} />
-                            </Grid>
-                            <Grid item xs={6} md={3}>
-                                <TextField fullWidth label="Short Name (for Footer)" size="small" value={instShortName} onChange={(e) => setInstShortName(e.target.value)} />
-                            </Grid>
-                            <Grid item xs={12}>
-                                <FormControlLabel
-                                    control={<Switch checked={isAmendment} onChange={(e) => setIsAmendment(e.target.checked)} />}
-                                    label="Print as Amendment"
-                                />
-                            </Grid>
-                        </Grid>
+                        </Paper>
                     </Box>
                     {isPoDetailsLoading ? (
                         <Box display="flex" justifyContent="center" p={3}>
@@ -1585,62 +1933,48 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                             <Typography sx={{ ml: 2 }}>Loading Financial Details...</Typography>
                         </Box>
                     ) : (
-                        <Grid container spacing={2} sx={{ mb: 3 }}>
-                            {/* Budget Section */}
+                        <Grid container spacing={2} sx={{ mb: 3, p: 2 }}>
                             <Grid item xs={12} md={6}>
                                 <Paper sx={{ p: 2, bgcolor: '#f8f9fa', border: '1px solid #dee2e6' }}>
-                                    <Typography variant="subtitle2" color="primary" gutterBottom sx={{ fontWeight: 'bold' }}>
-                                        Budget Analysis (By Category & Dept)
-                                    </Typography>
-                                    <Box>
-                                        {viewBudgetSummary.length > 0 ? viewBudgetSummary.map((b, i) => (
-                                            <Box key={i} display="flex" justifyContent="space-between" sx={{ mb: 0.5 }}>
-                                                <Typography variant="caption">
-                                                    {b.category} / {b.department}
-                                                </Typography>
-                                                <Typography variant="caption" sx={{ fontWeight: 'bold', color: (Number(b.available) || 0) > 0 ? 'success.main' : 'error.main' }}>
-                                                    Avail: {typeof b.available === 'number' ? `₹${b.available.toLocaleString('en-IN')}` : b.available}
-                                                </Typography>
-                                            </Box>
-                                        )) : <Typography variant="caption">No budget data available</Typography>}
-                                    </Box>
+                                    <Typography variant="subtitle2" color="primary" gutterBottom sx={{ fontWeight: 'bold' }}>Budget Analysis (By Category & Dept)</Typography>
+                                    {viewBudgetSummary.length > 0 ? viewBudgetSummary.map((b, i) => (
+                                        <Box key={i} display="flex" justifyContent="space-between" sx={{ mb: 0.5 }}>
+                                            <Typography variant="caption">{b.category} / {b.department}</Typography>
+                                            <Typography variant="caption" sx={{ fontWeight: 'bold', color: (Number(b.available) || 0) > 0 ? 'success.main' : 'error.main' }}>
+                                                Avail: {typeof b.available === 'number' ? `₹${b.available.toLocaleString('en-IN')}` : b.available}
+                                            </Typography>
+                                        </Box>
+                                    )) : <Typography variant="caption">No budget data available</Typography>}
                                 </Paper>
                             </Grid>
-
-                            {/* Vendor Payment Schedule Section */}
                             <Grid item xs={12} md={6}>
                                 <Paper sx={{ p: 2, bgcolor: '#f8f9fa', border: '1px solid #dee2e6' }}>
-                                    <Typography variant="subtitle2" color="primary" gutterBottom sx={{ fontWeight: 'bold' }}>
-                                        Vendor Payment Schedule
-                                    </Typography>
-                                    <Box>
-                                        {viewVendorSchedules.length > 0 ? viewVendorSchedules.map((s, i) => (
-                                            <Box key={i} sx={{ borderBottom: i < viewVendorSchedules.length - 1 ? '1px solid #e9ecef' : 'none', py: 0.5 }}>
-                                                <Typography variant="caption" display="block">
-                                                    <b>Mode:</b> {s.paymenttype} | <b>Advance:</b> {s.isadvance} | <b>Post-Delivery:</b> {s.isdeliverylinked}
-                                                </Typography>
-                                                <Typography variant="caption" color="textSecondary">
-                                                    {s.paymentdesc}
-                                                </Typography>
-                                            </Box>
-                                        )) : <Typography variant="caption">No payment schedule defined for this vendor</Typography>}
-                                    </Box>
+                                    <Typography variant="subtitle2" color="primary" gutterBottom sx={{ fontWeight: 'bold' }}>Vendor Payment Schedule</Typography>
+                                    {viewVendorSchedules.length > 0 ? viewVendorSchedules.map((s, i) => (
+                                        <Box key={i} sx={{ borderBottom: i < viewVendorSchedules.length - 1 ? '1px solid #e9ecef' : 'none', py: 0.5 }}>
+                                            <Typography variant="caption" display="block"><b>Mode:</b> {s.paymenttype} | <b>Advance:</b> {s.isadvance}</Typography>
+                                            <Typography variant="caption" color="textSecondary">{s.paymentdesc}</Typography>
+                                        </Box>
+                                    )) : <Typography variant="caption">No payment schedule defined</Typography>}
                                 </Paper>
                             </Grid>
                         </Grid>
                     )}
-                    <POInvoiceTemplate2
-                        poData={viewPOData}
-                        poItems={viewPOItems}
-                        vendorData={viewVendorData}
-                        instName={instName}
-                        instAddress={instAddress}
-                        instPhone={instPhone}
-                        instShortName={instShortName}
-                        isAmendment={isAmendment}
-                        notes={poConfig.notes}  // Pass dynamic notes
-                        terms={poConfig.terms}  // Pass dynamic terms
-                    />
+                    <Box sx={{ px: 2 }} id="printable-po-area">
+                        <POInvoiceTemplate2
+                            poData={viewPOData}
+                            poItems={viewPOItems}
+                            vendorData={viewVendorData}
+                            instName={instName}
+                            instAddress={instAddress}
+                            instPhone={instPhone}
+                            instShortName={instShortName}
+                            globalMake={globalMake}
+                            isAmendment={isAmendment}
+                            notes={poConfig.notes}
+                            terms={poConfig.terms}
+                        />
+                    </Box>
                 </DialogContent>
             </Dialog>
 
@@ -1649,18 +1983,17 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                 <DialogTitle>Assign Request</DialogTitle>
                 <DialogContent>
                     <Typography gutterBottom>
-                        Assigning Request: <b>{selectedReqForAssign?.itemname}</b> (Qty: {selectedReqForAssign?.quantity})
+                        {selectedReqForAssign ? (
+                            <>Assigning Request: <b>{selectedReqForAssign.itemname}</b> (Qty: {selectedReqForAssign.quantity})</>
+                        ) : (
+                            <>Assigning <b>{selectedPRs.length}</b> selected PR(s)</>
+                        )}
                     </Typography>
                     <Autocomplete
                         options={usersList}
-                        getOptionLabel={(option) => {
-                            if (typeof option === 'string') return option;
-                            return `${option.name} (${option.email})`;
-                        }}
+                        getOptionLabel={(option) => `${option.name} (${option.email})`}
                         value={usersList.find(u => u.email === selectedOEUser) || null}
-                        onChange={(event, newValue) => {
-                            setSelectedOEUser(newValue ? newValue.email : '');
-                        }}
+                        onChange={(event, newValue) => setSelectedOEUser(newValue ? newValue.email : '')}
                         renderInput={(params) => <TextField {...params} label="Select Officer Executive" />}
                     />
                 </DialogContent>
@@ -1670,148 +2003,62 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                 </DialogActions>
             </Dialog>
 
-            {/* Add to Draft PO Modal for PE/SPE */}
+            {/* Add to Draft PO Modal */}
             <Dialog open={openPOModal} onClose={() => setOpenPOModal(false)} maxWidth="md" fullWidth>
                 <DialogTitle>Add to PO / Open PO</DialogTitle>
                 <DialogContent>
                     <Box sx={{ mt: 2 }}>
                         <Typography variant="subtitle1" gutterBottom sx={{ borderLeft: '4px solid #1976d2', pl: 1 }}>
-                            <strong>Processing PR:</strong> {selectedPRForPO?.itemname} (Max Quantity Available: {Number(selectedPRForPO?.quantity || 0) - Number(selectedPRForPO?.orderedQuantity || 0)})
+                            <strong>Processing PR:</strong> {selectedPRForPO?.itemname} (Max Quantity: {Number(selectedPRForPO?.quantity || 0) - Number(selectedPRForPO?.orderedQuantity || 0)})
                         </Typography>
-
-                        {/* Budget Info Display */}
-                        {budgetCategory && (
-                            <Paper sx={{ p: 2, mt: 1, mb: 2, bgcolor: availableBudget !== null && availableBudget > 0 ? '#e8f5e9' : '#fff3e0', border: '1px solid', borderColor: availableBudget !== null && availableBudget > 0 ? '#4caf50' : '#ff9800', borderRadius: 1 }}>
-                                <Grid container spacing={2} alignItems="center">
-                                    <Grid item xs={6}>
-                                        <Typography variant="body2"><strong>Budget Category:</strong> {budgetCategory}</Typography>
-                                    </Grid>
-                                    <Grid item xs={6}>
-                                        <Typography variant="body2" sx={{ fontWeight: 'bold', fontSize: '1.1rem', color: availableBudget !== null && availableBudget > 0 ? '#2e7d32' : '#e65100' }}>
-                                            Available Budget: {availableBudget !== null ? `₹ ${availableBudget.toLocaleString('en-IN')}` : 'Loading...'}
-                                        </Typography>
-                                    </Grid>
-                                </Grid>
-                            </Paper>
-                        )}
-                        {!budgetCategory && selectedPRForPO && (
-                            <Paper sx={{ p: 1.5, mt: 1, mb: 2, bgcolor: '#fff8e1', border: '1px dashed #ffa000', borderRadius: 1 }}>
-                                <Typography variant="body2" color="text.secondary">
-                                    ⚠️ No category found for this PR item. Budget tracking is unavailable.
-                                </Typography>
-                            </Paper>
-                        )}
-
                         <Box sx={{ mb: 3, mt: 2 }}>
-                            <Button
-                                variant={poCreationMode === 'NEW' ? 'contained' : 'outlined'}
-                                onClick={() => { setPoCreationMode('NEW'); setPoModalVendor(''); setSelectedDraftPO(''); setSelectedItem(''); }}
-                                sx={{ mr: 2 }}
-                            >
-                                Create New Draft PO
-                            </Button>
-                            <Button
-                                variant={poCreationMode === 'EXISTING' ? 'contained' : 'outlined'}
-                                onClick={async () => {
-                                    setPoCreationMode('EXISTING');
-                                    // ensure fresh drafts if someone else added one
-                                    try {
-                                        const res = await ep1.get(`/api/v2/getallstorepoorderds2?colid=${global1.colid}`);
-                                        const allPOsUnpaginated = res.data.data.poOrders || [];
-                                        setMatchingDraftPOs(allPOsUnpaginated.filter(po => po.postatus === 'Draft'));
-                                        setPurchaseOrders(allPOsUnpaginated.map(p => ({ ...p, id: p._id })));
-                                    } catch (e) {
-                                        console.error("Failed to refresh drafts", e);
-                                    }
-                                    setPoModalVendor(''); setSelectedDraftPO(''); setSelectedItem('');
-                                }}
-                            >
-                                Add to Existing PO
-                            </Button>
+                            <Button variant={poCreationMode === 'NEW' ? 'contained' : 'outlined'} onClick={() => { setPoCreationMode('NEW'); setPoModalVendor(''); setSelectedDraftPO(''); }} sx={{ mr: 2 }}>Create New</Button>
+                            <Button variant={poCreationMode === 'EXISTING' ? 'contained' : 'outlined'} onClick={() => { setPoCreationMode('EXISTING'); setPoModalVendor(''); setSelectedDraftPO(''); }}>Add to Existing</Button>
                         </Box>
-
                         <Grid container spacing={3} sx={{ mt: 1 }}>
                             {poCreationMode === 'NEW' && (
                                 <Grid item xs={12} md={6}>
-                                    <FormControl fullWidth>
-                                        <Autocomplete
-                                            options={vendors}
-                                            getOptionLabel={(option) => option.vendorname || ""}
-                                            value={vendors.find(v => v._id === poModalVendor) || null}
-                                            onChange={(event, newValue) => handlePoModalVendorChange(newValue ? newValue._id : '')}
-                                            renderInput={(params) => <TextField {...params} label="Select Vendor" />}
-                                        />
-                                    </FormControl>
+                                    <Autocomplete
+                                        options={vendors}
+                                        getOptionLabel={(option) => option.vendorname || ""}
+                                        value={vendors.find(v => v._id === poModalVendor) || null}
+                                        onChange={(event, newValue) => handlePoModalVendorChange(newValue ? newValue._id : '')}
+                                        renderInput={(params) => <TextField {...params} label="Select Vendor" />}
+                                    />
                                 </Grid>
                             )}
-
                             {poCreationMode === 'EXISTING' && (
                                 <Grid item xs={12} md={6}>
-                                    <FormControl fullWidth>
-                                        <Autocomplete
-                                            options={matchingDraftPOs}
-                                            getOptionLabel={(option) => `${option.poid} - ${option.vendor || 'Unknown Vendor'} (${option.price || 0} INR)`}
-                                            value={matchingDraftPOs.find(p => p.poid === selectedDraftPO) || null}
-                                            onChange={(event, newValue) => handlePoModalDraftSelection(newValue ? newValue.poid : '')}
-                                            renderInput={(params) => <TextField {...params} label="Select Open Draft PO" />}
-                                        />
-                                    </FormControl>
+                                    <Autocomplete
+                                        options={matchingDraftPOs}
+                                        getOptionLabel={(option) => `${option.poid} - ${option.vendor || 'Unknown'} (${option.price || 0} INR)`}
+                                        value={matchingDraftPOs.find(p => p.poid === selectedDraftPO) || null}
+                                        onChange={(event, newValue) => handlePoModalDraftSelection(newValue ? newValue.poid : '')}
+                                        renderInput={(params) => <TextField {...params} label="Select Open Draft PO" />}
+                                    />
                                 </Grid>
                             )}
-
                             {selectedItem ? (
                                 <>
-                                    {selectedItemDetails && (
-                                        <Grid item xs={12}>
-                                            <Paper sx={{ p: 2, bgcolor: '#f4f6f8', border: '1px solid #ddd' }}>
-                                                <Grid container spacing={2}>
-                                                    <Grid item xs={6}>
-                                                        <Typography variant="body2"><strong>Vendor Global Terms:</strong> {vendors.find(v => v._id === poModalVendor)?.payterm || 'Not Defined'}</Typography>
-                                                    </Grid>
-                                                    <Grid item xs={6}>
-                                                        <Typography variant="body2"><strong>Item Warranty:</strong> {selectedItemDetails.warranty || 'None Specified'}</Typography>
-                                                    </Grid>
-                                                    <Grid item xs={6}>
-                                                        <Typography variant="body2"><strong>Item Payment Terms:</strong> {selectedItemDetails.paymentTerms || 'Standard Terms'}</Typography>
-                                                    </Grid>
-                                                    <Grid item xs={6}>
-                                                        <Typography variant="body2"><strong>Tax Summary:</strong> GST {(selectedItemDetails.igst || 0) > 0 ? selectedItemDetails.igst : ((selectedItemDetails.cgst || 0) + (selectedItemDetails.sgst || 0))}% (CGST {selectedItemDetails.cgst || 0}%, SGST {selectedItemDetails.sgst || 0}%, IGST {selectedItemDetails.igst || 0}%)</Typography>
-                                                    </Grid>
-                                                </Grid>
-                                            </Paper>
-                                        </Grid>
-                                    )}
-
-                                    <Grid item xs={6} md={3}>
+                                    <Grid item xs={12} sm={4}>
                                         <TextField
-                                            label="Quantity to Order"
-                                            type="number"
-                                            fullWidth
-                                            value={newItemQty}
+                                            label="Qty to Order" type="number" fullWidth value={newItemQty}
                                             onChange={(e) => {
                                                 const val = Number(e.target.value);
                                                 const maxQty = Number(selectedPRForPO?.quantity || 0) - Number(selectedPRForPO?.orderedQuantity || 0);
-                                                if (val > maxQty) {
-                                                    setNewItemQty(maxQty); // Prevent exceeding PR limit
-                                                } else {
-                                                    setNewItemQty(val);
-                                                }
+                                                setNewItemQty(val > maxQty ? maxQty : val);
                                             }}
                                             helperText={`Max: ${Number(selectedPRForPO?.quantity || 0) - Number(selectedPRForPO?.orderedQuantity || 0)}`}
                                         />
                                     </Grid>
-                                    <Grid item xs={6} md={3}>
+                                    <Grid item xs={12} sm={4}>
                                         <TextField label="Unit Price" type="number" fullWidth value={newItemPrice} onChange={(e) => setNewItemPrice(e.target.value)} />
                                     </Grid>
-                                    <Grid item xs={12} md={6}>
-                                        <FormControl fullWidth>
-                                            <InputLabel>Delivery Type</InputLabel>
-                                            <Select value="Physical Delivery" label="Delivery Type">
-                                                <MenuItem value="Physical Delivery">Physical Delivery</MenuItem>
-                                                <MenuItem value="Online Delivery">Online Delivery</MenuItem>
-                                                <MenuItem value="Service Based">Service Based</MenuItem>
-                                            </Select>
-                                        </FormControl>
+                                    <Grid item xs={12} sm={4}>
+                                        <TextField label="Make/Size" fullWidth value={newItemMake} onChange={(e) => setNewItemMake(e.target.value)} />
+                                    </Grid>
+                                    <Grid item xs={12} sm={4}>
+                                        <TextField label="Dimension" fullWidth value={newItemDimension} onChange={(e) => setNewItemDimension(e.target.value)} />
                                     </Grid>
                                 </>
                             ) : poModalVendor ? (
@@ -1846,7 +2093,7 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                                 instituteName={instName}
                                 instituteAddress={instAddress}
                                 institutePhone={instPhone}
-                                createdByName={previewPRData?.user}
+                                createdByName={previewPRData?.name || previewPRData?.creatorName || 'Unknown'}
                             />
                         );
                         setTimeout(() => {
@@ -1864,11 +2111,46 @@ const PurchaseOrderDashboardds2 = ({ role }) => {
                         instituteName={instName}
                         instituteAddress={instAddress}
                         institutePhone={instPhone}
-                        createdByName={previewPRData?.user}
+                        createdByName={previewPRData?.name || previewPRData?.creatorName || 'Unknown'}
                     />
                 </DialogContent>
                 <DialogActions>
                     <Button onClick={() => setOpenPreviewModal(false)}>Close</Button>
+                </DialogActions>
+            </Dialog>
+
+            {/* Hold/Reject Reason Dialog */}
+            <Dialog open={holdRejectDialogOpen} onClose={() => setHoldRejectDialogOpen(false)} maxWidth="sm" fullWidth>
+                <DialogTitle>
+                    {holdRejectAction === 'Hold' ? 'Reason for Hold' : 'Reason for Rejection'}
+                </DialogTitle>
+                <DialogContent>
+                    <Typography variant="body2" sx={{ mb: 2 }}>
+                        {selectedPRs.length > 1
+                            ? `Applying to ${selectedPRs.length} selected PR(s)`
+                            : <>PR Item: <strong>{holdRejectRow?.itemname}</strong> (Qty: {holdRejectRow?.quantity})</>}
+                    </Typography>
+                    <TextField
+                        autoFocus
+                        label={holdRejectAction === 'Hold' ? 'Reason for Hold' : 'Reason for Rejection'}
+                        fullWidth
+                        multiline
+                        rows={3}
+                        value={holdRejectReasonText}
+                        onChange={(e) => setHoldRejectReasonText(e.target.value)}
+                        placeholder={holdRejectAction === 'Hold' ? 'Enter reason for putting this PR on hold...' : 'Enter reason for rejecting this PR...'}
+                    />
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setHoldRejectDialogOpen(false)}>Cancel</Button>
+                    <Button
+                        variant="contained"
+                        color={holdRejectAction === 'Hold' ? 'warning' : 'error'}
+                        onClick={handleHoldRejectConfirm}
+                        disabled={!holdRejectReasonText.trim()}
+                    >
+                        Confirm {holdRejectAction}
+                    </Button>
                 </DialogActions>
             </Dialog>
         </Box>

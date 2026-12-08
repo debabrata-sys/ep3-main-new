@@ -18,6 +18,7 @@ import {
     Divider,
     FormControl,
     FormLabel,
+    FormGroup,
 } from "@mui/material";
 import {
     Phone as PhoneIcon,
@@ -36,8 +37,8 @@ import { decryptData } from "../utils/encryption";
 import { State, City } from "country-state-city";
 
 // Academic Constants
-const BOARDS_10TH = ['GSEB', 'CBSE', 'ICSE', 'NIOS', 'IB', 'Others'];
-const BOARDS_12TH = ['GSHSEB', 'CBSE', 'ICSE', 'NIOS', 'IB', 'Others'];
+const BOARDS_10TH = ['GHSEB', 'CBSE', 'ICSE', 'IB', 'Others'];
+const BOARDS_12TH = ['GHSEB', 'CBSE', 'ICSE', 'IB', 'Others'];
 const STREAMS_12TH = ['Science', 'Commerce', 'Arts', 'Diploma', 'Other'];
 const MEDIUMS_12TH = ['English', 'Gujarati', 'Hindi', 'Other'];
 const SCORE_TYPES = ['Percentage', 'CGPA', 'Grade'];
@@ -61,6 +62,8 @@ const PublicExtendedLandingPageds3 = () => {
     const [groupedPrograms, setGroupedPrograms] = useState([]);
     const [loadingPrograms, setLoadingPrograms] = useState(false);
     const [logo, setLogo] = useState("");
+    const [sourcesList, setSourcesList] = useState([]);
+    const [selectedSources, setSelectedSources] = useState([]);
 
     const [formData, setFormData] = useState({
         name: "",
@@ -74,7 +77,7 @@ const PublicExtendedLandingPageds3 = () => {
         cityName: "",
         qualification: "",
         category: "",
-        programId: "",
+        programIds: [],
         // 10th
         board10th: "",
         otherBoard10th: "",
@@ -163,6 +166,14 @@ const PublicExtendedLandingPageds3 = () => {
             if (results[1]?.data.data?.institutions?.[0]) {
                 setLogo(results[1].data.data.institutions[0].logo || existingLogo || "");
             }
+
+            // Fetch sources
+            try {
+                const sourceRes = await ep1.get('/api/v2/getallsourcesds', { params: { colid } });
+                setSourcesList(sourceRes.data.data || []);
+            } catch (srcErr) {
+                console.error("Error fetching sources:", srcErr);
+            }
         } catch (err) {
             console.error("Error fetching initial data:", err);
         }
@@ -174,7 +185,7 @@ const PublicExtendedLandingPageds3 = () => {
     };
 
     const handleQualificationChange = async (qualification) => {
-        setFormData(prev => ({ ...prev, qualification, category: "", programId: "" }));
+        setFormData(prev => ({ ...prev, qualification, category: "", programIds: [] }));
         setGroupedPrograms([]);
 
         if (!qualification || !decryptedData?.colid) return;
@@ -212,6 +223,21 @@ const PublicExtendedLandingPageds3 = () => {
         setLoadingPrograms(false);
     };
 
+    const toggleProgramSelection = (progId, category) => {
+        setFormData(prev => {
+            const isSelected = prev.programIds.includes(progId);
+            const newProgramIds = isSelected 
+                ? prev.programIds.filter(id => id !== progId)
+                : [...prev.programIds, progId];
+            
+            return {
+                ...prev,
+                programIds: newProgramIds,
+                category: category // Use the latest category
+            };
+        });
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
 
@@ -232,10 +258,18 @@ const PublicExtendedLandingPageds3 = () => {
         try {
             const rawSource = searchParams.get('source');
             const sourceParam = rawSource ? decodeURIComponent(rawSource) : null;
-            const leadSource = sourceParam || landingPage.source || `Extended Landing Page - ${landingPage.page_name}`;
+            const selectedSourceStr = selectedSources.length > 0 ? selectedSources.join(', ') : '';
+            const leadSource = selectedSourceStr || sourceParam || landingPage.source || `Extended Landing Page - ${landingPage.page_name}`;
 
             const allPrograms = groupedPrograms.flatMap(g => g.programs);
-            const selectedProg = allPrograms.find(p => p._id === formData.programId);
+            const selectedPrograms = allPrograms.filter(p => formData.programIds.includes(p._id));
+            const selectedProg = selectedPrograms[0]; // For fields that only take one (fallback)
+
+            if (selectedPrograms.length === 0) {
+                showSnackbar("Please select at least one program", "error");
+                setSubmitting(false);
+                return;
+            }
 
             let assignedCounselor = null;
             if (selectedProg?.counsellor_email) {
@@ -261,8 +295,8 @@ const PublicExtendedLandingPageds3 = () => {
                 ...formData,
                 state: formData.stateName,
                 city: formData.cityName,
-                course_interested: selectedProg?.course_name || "",
-                program: selectedProg?.course_name || "",
+                course_interested: selectedPrograms.map(p => p.course_name).join(", "),
+                program: selectedPrograms.map(p => p.course_name).join(", "),
                 program_type: selectedProg?.program_type || "",
                 source: leadSource,
                 institution: selectedProg?.institution || "",
@@ -282,13 +316,13 @@ const PublicExtendedLandingPageds3 = () => {
             showSnackbar("Thank you! We will contact you soon.", "success");
             setFormData({
                 name: "", email: "", phone: "", gender: "", fathername: "", fathercontactno: "",
-                stateIso: "", stateName: "", cityName: "", qualification: "", category: "", programId: "",
+                stateIso: "", stateName: "", cityName: "", qualification: "", category: "", programIds: [],
                 board10th: "", otherBoard10th: "", school10th: "", stream10th: "", yearofpassing10th: "", scoreType10th: "Percentage", percentage10th: "",
                 resultStatus12th: "Declared", board12th: "", otherBoard12th: "", school12th: "", stream12th: "", medium12th: "", yearofpassing12th: "", scoreType12th: "Percentage", percentage12th: "",
                 universityug: "", collegeug: "", streamug: "", resultStatusug: "Declared", yearofpassingug: "", scoreTypeug: "Percentage", cgpaug: "",
                 declaration: false
             });
-            setCitiesList([]); setGroupedPrograms([]);
+            setCitiesList([]); setGroupedPrograms([]); setSelectedSources([]);
 
         } catch (err) {
             console.error("Error submitting form:", err);
@@ -383,6 +417,7 @@ const PublicExtendedLandingPageds3 = () => {
                                     <MenuItem value="Other">Other</MenuItem>
                                 </TextField>
                             </Grid>
+
                             <Grid item xs={12} sm={6}>
                                 <TextField fullWidth label="Mobile Number" type="tel" required value={formData.phone}
                                     onChange={(e) => { const val = e.target.value.replace(/\D/g, ""); if (val.length <= 10) setFormData({ ...formData, phone: val }); }}
@@ -459,15 +494,22 @@ const PublicExtendedLandingPageds3 = () => {
                                                 <Typography variant="subtitle1" sx={{ fontWeight: 800, color: "#E31E24", mb: 2, display: "flex", alignItems: "center" }}>
                                                     <SchoolIcon sx={{ mr: 1, fontSize: 20 }} /> {group.category}
                                                 </Typography>
-                                                <RadioGroup value={formData.programId} onChange={(e) => setFormData(prev => ({ ...prev, programId: e.target.value, category: group.category }))}>
-                                                    <Grid container spacing={1}>
-                                                        {group.programs.map((prog) => (
-                                                            <Grid item xs={12} sm={6} key={prog._id}>
-                                                                <FormControlLabel value={prog._id} control={<Radio sx={{ color: "#E31E24" }} />} label={prog.course_name} />
-                                                            </Grid>
-                                                        ))}
-                                                    </Grid>
-                                                </RadioGroup>
+                                                <Grid container spacing={1}>
+                                                    {group.programs.map((prog) => (
+                                                        <Grid item xs={12} sm={6} key={prog._id}>
+                                                            <FormControlLabel
+                                                                control={
+                                                                    <Checkbox
+                                                                        checked={formData.programIds.includes(prog._id)}
+                                                                        onChange={() => toggleProgramSelection(prog._id, group.category)}
+                                                                        sx={{ color: "#E31E24", '&.Mui-checked': { color: '#E31E24' } }}
+                                                                    />
+                                                                }
+                                                                label={prog.course_name}
+                                                            />
+                                                        </Grid>
+                                                    ))}
+                                                </Grid>
                                             </Paper>
                                         ))}
                                     </Box>
@@ -761,6 +803,42 @@ const PublicExtendedLandingPageds3 = () => {
                                             </Grid>
                                         </>
                                     )}
+                                </>
+                            )}
+
+                            {/* Source Section - How did you hear about us? */}
+                            {sourcesList.length > 0 && (
+                                <>
+                                    <Grid item xs={12} sx={{ mt: 3 }}>
+                                        <Typography variant="h5" sx={{ fontWeight: 700, mb: 1, color: "#1e293b" }}>How did you hear about us?</Typography>
+                                        <Divider sx={{ mb: 2 }} />
+                                    </Grid>
+                                    <Grid item xs={12}>
+                                        <FormControl component="fieldset">
+                                            <FormLabel component="legend">Select all that apply</FormLabel>
+                                            <FormGroup row>
+                                                {sourcesList.map((src) => (
+                                                    <FormControlLabel
+                                                        key={src._id}
+                                                        control={
+                                                            <Checkbox
+                                                                checked={selectedSources.includes(src.source_name)}
+                                                                onChange={(e) => {
+                                                                    if (e.target.checked) {
+                                                                        setSelectedSources(prev => [...prev, src.source_name]);
+                                                                    } else {
+                                                                        setSelectedSources(prev => prev.filter(s => s !== src.source_name));
+                                                                    }
+                                                                }}
+                                                                sx={{ color: "#E31E24", '&.Mui-checked': { color: '#E31E24' } }}
+                                                            />
+                                                        }
+                                                        label={src.source_name}
+                                                    />
+                                                ))}
+                                            </FormGroup>
+                                        </FormControl>
+                                    </Grid>
                                 </>
                             )}
 

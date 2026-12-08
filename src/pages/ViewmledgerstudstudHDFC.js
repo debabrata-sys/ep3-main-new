@@ -97,6 +97,10 @@ function ViewPage() {
             feeitem: row.feeeitem || "",
             feecategory: row.feecategory || "",
             installment: row.installment || "",
+            type: "Student",
+            ledgerid: row._id,
+            ledgerbalance: row.balance,
+            ledgerdetails: row,
             // Dynamic URLs
             frontendCallbackUrl: `${frontendURL}/hdfcpaymentcallbackds`,
             backendReturnUrl: `${backendURL}/api/v2/hdfcpaymentorderds/return`,

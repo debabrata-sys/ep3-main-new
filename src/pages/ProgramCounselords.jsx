@@ -65,6 +65,7 @@ const ProgramCounselords = () => {
         faculty_info: "",
         accreditation: "",
         education_qualification: "",
+        display_order: 0,
     });
 
     useEffect(() => {
@@ -123,7 +124,8 @@ const ProgramCounselords = () => {
                 "Syllabus URL": "",
                 "Placement Highlights": "",
                 "Faculty Info": "",
-                "Accreditation": ""
+                "Accreditation": "",
+                "Display Order": 0
             },
         ];
         const ws = XLSX.utils.json_to_sheet(templateData);
@@ -177,6 +179,7 @@ const ProgramCounselords = () => {
                     placement_highlights: row["Placement Highlights"],
                     faculty_info: row["Faculty Info"],
                     accreditation: row["Accreditation"],
+                    display_order: Number(row["Display Order"] || 0),
                     colid: global1.colid,
                     created_by: global1.user,
                 };
@@ -227,6 +230,7 @@ const ProgramCounselords = () => {
                 placement_highlights: program.placement_highlights || "",
                 faculty_info: program.faculty_info || "",
                 accreditation: program.accreditation || "",
+                display_order: program.display_order || 0,
             });
             // Pre-populate user options if editing with existing counselor
             if (program.counsellor_name) {
@@ -256,6 +260,7 @@ const ProgramCounselords = () => {
                 placement_highlights: "",
                 faculty_info: "",
                 accreditation: "",
+                display_order: 0,
             });
             setUserOptions([]);
         }
@@ -291,6 +296,7 @@ const ProgramCounselords = () => {
                 placement_highlights: formData.placement_highlights,
                 faculty_info: formData.faculty_info,
                 accreditation: formData.accreditation,
+                display_order: Number(formData.display_order) || 0,
                 colid: global1.colid,
                 created_by: global1.user,
             };
@@ -339,6 +345,7 @@ const ProgramCounselords = () => {
         { field: "counsellor_name", headerName: "Counselor Name", width: 150 },
         { field: "counsellor_email", headerName: "Counselor Email", width: 200 },
         { field: "institution", headerName: "Institution", width: 150 },
+        { field: "display_order", headerName: "Order", width: 100, type: 'number' },
         { field: "program_type", headerName: "Program Type", width: 130 },
         {
             field: "actions",
@@ -641,6 +648,14 @@ const ProgramCounselords = () => {
                             label="Accreditation"
                             value={formData.accreditation}
                             onChange={(e) => setFormData({ ...formData, accreditation: e.target.value })}
+                        />
+                        <TextField
+                            fullWidth
+                            label="Display Order (Sequence)"
+                            type="number"
+                            value={formData.display_order}
+                            onChange={(e) => setFormData({ ...formData, display_order: e.target.value })}
+                            helperText="Lower numbers appear first"
                         />
                     </Box>
                 </DialogContent>

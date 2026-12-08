@@ -177,12 +177,17 @@ const StudentMarksheetViewPage9to10ds = () => {
 
 
     const loadImageAsync = (url) => {
+        const resolvedUrl = String(url || '').trim();
         return new Promise((resolve) => {
+            if (!resolvedUrl) {
+                resolve(null);
+                return;
+            }
             const img = new Image();
-            img.crossOrigin = 'Anonymous';
+            img.crossOrigin = 'anonymous';
             img.onload = () => resolve(img);
             img.onerror = () => resolve(null);
-            img.src = url;
+            img.src = resolvedUrl;
         });
     };
 
@@ -396,7 +401,7 @@ const StudentMarksheetViewPage9to10ds = () => {
         drawRect(450, 150, 100, 120, { lineWidth: 1 });
         if (pdfData.profile?.photo) {
             try {
-                const photoUrl = pdfData.profile.photo.startsWith('http') ? pdfData.profile.photo : `${ep1.defaults.baseURL}/${pdfData.profile.photo}`;
+                const photoUrl = pdfData.profile.photo;
                 const photoImg = await loadImageAsync(photoUrl);
                 if (photoImg) {
                     doc.addImage(photoImg, 'JPEG', 451, 151, 98, 118);
@@ -1023,9 +1028,12 @@ const StudentMarksheetViewPage9to10ds = () => {
 
         // Legend for grace marks
         gY += 25;
-        drawText("Abbreviations - ", centerX - 40, gY, 12, true, [0, 0, 0], 'left');
-        drawText("*- Passed by Grace", centerX - 40, gY + 15, 11, false, [0, 0, 0], 'left');
-        drawText("AB - Absent", centerX - 40, gY + 30, 11, false, [0, 0, 0], 'left');
+        const legendX = 50;
+        drawText("Abbreviations - ", legendX, gY, 12, true, [0, 0, 0], 'left');
+        drawText("*- Passed by Grace", legendX, gY + 15, 11, false, [0, 0, 0], 'left');
+        drawText("AB - Absent", legendX, gY + 30, 11, false, [0, 0, 0], 'left');
+        drawText("Th - Theory", legendX, gY + 45, 11, false, [0, 0, 0], 'left');
+        drawText("P - Practical", legendX, gY + 60, 11, false, [0, 0, 0], 'left');
 
         // Footer Quote
         doc.setFontSize(14);

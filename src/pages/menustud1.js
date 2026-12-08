@@ -228,6 +228,13 @@ export function mainListItems({ open }) {
             {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="My Fees Ledger 3" />}
           </ListItem>
 
+          <ListItem button component={RouterLink} to="/paymentcollectds">
+            <ListItemIcon>
+              <PersonIcon />
+            </ListItemIcon>
+            {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Pay fees" />}
+          </ListItem>
+
         </AccordionDetails>
       </Accordion>
 

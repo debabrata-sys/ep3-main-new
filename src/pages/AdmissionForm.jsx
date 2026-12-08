@@ -32,13 +32,11 @@ import { Country, State, City } from "country-state-city";
 import Tesseract from "tesseract.js";
 
 const steps = [
-    "Registration", 
-    "Applicant Details", 
-    "Academic Qualification & Entrance Details", 
-    "Fee Details & Document Upload", 
-    "Provisional Fee details", 
-    "Statement of Purpose (SOP)", 
-    "Review and Submit"
+    "Basic Registration",
+    "Applicant Details",
+    "Academic & Documents",
+    "Application Fee",
+    "Provisional Fee & Review"
 ];
 
 const AdmissionForm = () => {
@@ -238,8 +236,11 @@ const AdmissionForm = () => {
         applicationFeeStatus: "Unpaid",
         provisionalFeeStatus: "Unpaid",
         applicationFeeTxnId: "",
-        provisionalFeeTxnId: ""
+        provisionalFeeTxnId: "",
+        admissionNo: ""
     });
+
+    const [declarationAccepted, setDeclarationAccepted] = useState(false);
 
     useEffect(() => {
         const colid = formData.colid;
@@ -253,9 +254,15 @@ const AdmissionForm = () => {
         const txnId = searchParams.get("txnId");
         const appId = searchParams.get("appId");
 
-        if (paymentSuccess === "true" && appId) {
+        if (appId && paymentSuccess) {
             setApplicationId(appId);
-            handlePaymentReturn(appId, feeType, txnId);
+            if (paymentSuccess === "true") {
+                handlePaymentReturn(appId, feeType, txnId);
+            } else {
+                // Payment was cancelled or failed
+                resumeApplication(appId);
+                setTimeout(() => showSnackbar("Payment was cancelled or failed. Please try again.", "error"), 1000);
+            }
         }
 
         // Initialize states for India (default)
@@ -272,8 +279,8 @@ const AdmissionForm = () => {
     const resumeApplication = async (appId) => {
         setLoading(true);
         try {
-            const res = await ep1.get(`/api/v2/admission/get/${appId}`);
-            if (res.data.success) {
+            const res = await ep1.get(`/api/v2/admission/application/${appId}`);
+            if (res.data.success || res.data.status === 'success') {
                 const app = res.data.data;
                 setApplicationId(appId);
                 setFormData(prev => ({ ...prev, ...app }));
@@ -304,11 +311,11 @@ const AdmissionForm = () => {
             let updates = {};
             let nextStep = 0;
             if (feeType === "application") {
-                updates = { applicationFeeStatus: "Paid", applicationFeeTxnId: txnId, currentStep: 4 };
-                nextStep = 4;
+                updates = { applicationFeeStatus: "Paid", applicationFeeTxnId: txnId, currentStep: 3 };
+                nextStep = 3;
             } else if (feeType === "provisional") {
-                updates = { provisionalFeeStatus: "Paid", provisionalFeeTxnId: txnId, currentStep: 5 };
-                nextStep = 5;
+                updates = { provisionalFeeStatus: "Paid", provisionalFeeTxnId: txnId, currentStep: 4 };
+                nextStep = 4;
             }
 
             if (Object.keys(updates).length > 0) {
@@ -344,7 +351,7 @@ const AdmissionForm = () => {
             if (appFeeRes.data.success) {
                 const fees = appFeeRes.data.data;
                 const match = fees.find(f =>
-                    f.programcode === formData.program &&
+                    String(f.programcode || "").replace(/\s+/g, '').toLowerCase() === String(formData.program || "").replace(/\s+/g, '').toLowerCase() &&
                     f.academicyear === formData.academicYear &&
                     f.status === "Active"
                 );
@@ -358,7 +365,7 @@ const AdmissionForm = () => {
             if (provFeeRes.data.success) {
                 const fees = provFeeRes.data.data;
                 const match = fees.find(f =>
-                    f.programcode === formData.program &&
+                    String(f.programcode || "").replace(/\s+/g, '').toLowerCase() === String(formData.program || "").replace(/\s+/g, '').toLowerCase() &&
                     f.academicyear === formData.academicYear &&
                     f.status === "Active"
                 );
@@ -433,6 +440,7 @@ const AdmissionForm = () => {
                 params: { colid: formData.colid, education_qualification: qualification }
             });
             const fetchedCategories = catRes.data.data || [];
+            setCategories(fetchedCategories);
 
             const programFetchPromises = fetchedCategories.map(async (cat) => {
                 try {
@@ -507,16 +515,16 @@ const AdmissionForm = () => {
         setPaymentProcessing(true);
         try {
             const payload = {
-                studentname: formData.fullName,
+                studentname: String(formData.fullName || "Student").replace(/[^a-zA-Z0-9 ]/g, '').trim().substring(0, 50),
                 regno: applicationId, // Using application ID as registration number for tracking
-                amount: fee.amount.toString(),
+                amount: "1", // fee.amount.toString(),
                 email: formData.email,
                 phone: formData.mobileNo,
-                paymentpurpose: `${feeType === "application" ? "Application" : "Provisional"} Fee for ${formData.program}`,
+                paymentpurpose: `${feeType === "application" ? "Application" : "Provisional"} Fee for ${String(formData.program || "").replace(/[^a-zA-Z0-9 ]/g, '').trim()}`.substring(0, 100),
                 colid: formData.colid,
                 gatewayname: selectedGateway.gatwayname,
                 accountno: selectedGateway.accountno,
-                paymenttype: feeType.toUpperCase(),
+                paymenttype: String(feeType || "").toUpperCase(),
                 user: formData.email,
                 frontendcallbackurl: window.location.origin + window.location.pathname + `?paymentSuccess=true&feeType=${feeType}&appId=${applicationId}`
             };
@@ -556,7 +564,7 @@ const AdmissionForm = () => {
                 if (!formData.nationality) newErrors.nationality = "Required";
                 if (formData.nationality === "OTHERS" && !formData.nationalityOther) newErrors.nationalityOther = "Please specify nationality";
                 if (!formData.fatherMobile || formData.fatherMobile.length < 10) newErrors.fatherMobile = "Enter valid 10-digit Number.";
-                
+
                 // Mother's mobile is optional, only check length if provided
                 if (formData.motherMobile && formData.motherMobile.length < 10) {
                     newErrors.motherMobile = "Enter valid 10-digit Number.";
@@ -565,11 +573,11 @@ const AdmissionForm = () => {
                 if (!formData.fatherName) newErrors.fatherName = "Required";
                 if (!formData.motherName) newErrors.motherName = "Required";
                 if (!formData.fatherProfession) newErrors.fatherOccupation = "Required";
-                
+
                 // Email format check
                 if (formData.fatherEmail && !emailRegex.test(formData.fatherEmail)) newErrors.fatherEmail = "Invalid email format";
                 if (formData.motherEmail && !emailRegex.test(formData.motherEmail)) newErrors.motherEmail = "Invalid email format";
-                
+
                 // Uniqueness check - Normalized (last 10 digits)
                 const getNormalized = (val) => (val || "").toString().replace(/\D/g, '').slice(-10);
                 const sMobile = getNormalized(formData.mobileNo || formData.mobileNumber);
@@ -599,20 +607,19 @@ const AdmissionForm = () => {
                 if (!isD2D) {
                     if (!formData.hscDetails.schoolName) newErrors.hscSchool = "Required";
                     if (!formData.hscDetails.board) newErrors.hscBoard = "Required";
-                    if (!formData.hscDetails.scoreValue) newErrors.hscScore = "Required";
+                    // Only require HSC score when result is Declared
+                    if (formData.hscDetails.resultStatus !== "Awaited" && !formData.hscDetails.scoreValue) newErrors.hscScore = "Required";
                 }
 
-                if (isPG || isDoctoral) {
+                if (isPG || isDoctoral || isLLB) {
                     if (!formData.graduationDetails.programme) newErrors.gradProg = "Required";
                     if (!formData.graduationDetails.university) newErrors.gradUniv = "Required";
-                    if (!formData.graduationDetails.scoreValue) newErrors.gradScore = "Required";
+                    // Only require graduation score when result is Declared
+                    if (formData.graduationDetails.resultStatus !== "Awaited" && !formData.graduationDetails.scoreValue) newErrors.gradScore = "Required";
                 }
 
-                if (isDoctoral) {
-                    if (!formData.postGraduationDetails.programme) newErrors.pgProg = "Required";
-                    if (!formData.postGraduationDetails.university) newErrors.pgUniv = "Required";
-                    if (!formData.postGraduationDetails.scoreValue) newErrors.pgScore = "Required";
-                }
+                // PG fields are non-mandatory for Doctoral
+                // (No validation required for postGraduationDetails)
                 break;
 
             case 3: // Fee & Documents
@@ -624,7 +631,7 @@ const AdmissionForm = () => {
                         isValid = false;
                     }
                 });
-                
+
                 if (formData.applicationFeeStatus !== 'Paid') {
                     // We don't necessarily set an error here that blocks 'isValid', 
                     // because the payment button itself handles its own logic, 
@@ -676,52 +683,44 @@ const AdmissionForm = () => {
             return;
         }
 
-        if (activeStep === 0) {
-            // Login Mode handling
-            if (isLoginView) {
-                await handleLogin();
-                return;
-            }
-            // Registration Mode handling
-            if (!formData.fullName || !formData.email || !formData.password || !formData.program) {
-                showSnackbar("Please fill all required fields", "warning");
-                return;
-            }
-            setSubmitting(true);
-            try {
-                console.log("Registering Application Payload:", formData);
-                const res = await ep1.post("/api/v2/admission/register", formData);
-                const newAppId = res.data.data._id;
-                setApplicationId(newAppId);
-                localStorage.setItem("admission_app_id", newAppId);
-                setActiveStep(1);
-                showSnackbar("Registration successful!");
-            } catch (err) {
-                showSnackbar(err.response?.data?.message || "Registration failed", "error");
-            }
-        } else {
-            // Incremental Update or Final Submission
-            setSubmitting(true);
-            try {
-                const isFinalStep = activeStep === 6;
+        setSubmitting(true);
+        try {
+            if (activeStep === 0) {
+                if (isLoginView) {
+                    await handleLogin();
+                } else {
+                    if (!formData.fullName || !formData.email || !formData.password || !formData.program) {
+                        showSnackbar("Please fill all required fields", "warning");
+                        setSubmitting(false);
+                        return;
+                    }
+                    const res = await ep1.post("/api/v2/admission/register", formData);
+                    const newAppId = res.data.data._id;
+                    setApplicationId(newAppId);
+                    setFormData(prev => ({ ...prev, ...res.data.data }));
+                    localStorage.setItem("admission_app_id", newAppId);
+                    setActiveStep(1);
+                    showSnackbar("Registration successful!");
+                }
+            } else {
+                const isFinalStep = activeStep === 4;
                 const updatePayload = {
                     ...formData,
-                    currentStep: isFinalStep ? 6 : activeStep + 1,
+                    currentStep: isFinalStep ? 4 : activeStep + 1,
                     status: isFinalStep ? 'Submitted' : formData.status || 'Draft'
                 };
 
                 await ep1.post(`/api/v2/admission/update/${applicationId}`, updatePayload);
-                
+
                 if (isFinalStep) {
                     showSnackbar("Application submitted successfully!", "success");
-                    // Optionally redirect or show success UI
                     localStorage.removeItem("admission_app_id");
                 } else {
                     setActiveStep((prev) => prev + 1);
                 }
-            } catch (err) {
-                showSnackbar("Failed to save progress", "error");
             }
+        } catch (err) {
+            showSnackbar(err.response?.data?.message || "Failed to save progress", "error");
         }
         setSubmitting(false);
     };
@@ -736,7 +735,7 @@ const AdmissionForm = () => {
             setActiveStep(index);
             return;
         }
-        
+
         // Forward navigation
         if (index > activeStep) {
             // If they haven't registered, they can't go past step 0
@@ -911,9 +910,10 @@ const AdmissionForm = () => {
     const isPG = formData.programLevel === "Postgraduate";
     const isD2D = formData.programLevel === "Diploma to Degree (D2D)";
     const isDoctoral = formData.programLevel === "Doctoral";
+    const isLLB = String(formData.program || "").toUpperCase().includes("LLB") || String(formData.program || "").toUpperCase().includes("LL.B");
 
     const isDocMandatory = (docKey) => {
-        const category = (formData.category || "").toUpperCase();
+        const category = String(formData.category || "").toUpperCase();
 
         // Caste Certificate logic
         if (docKey === "casteCertificate") {
@@ -926,11 +926,13 @@ const AdmissionForm = () => {
 
         // Level specific mandatory
         if (isUG || isD2D) {
-            if (["marksheet12"].includes(docKey)) return true;
+            // 12th marksheet is mandatory only when result is Declared (not Awaited)
+            if (docKey === "marksheet12" && formData.hscDetails?.resultStatus !== "Awaited") return true;
         }
 
-        if (isPG) {
-            if (["marksheet12", "gradDegreeCertificate"].includes(docKey)) return true;
+        if (isPG || isLLB) {
+            if (docKey === "marksheet12") return true;
+            if (docKey === "gradDegreeCertificate") return true;
         }
 
         if (isDoctoral) {
@@ -1018,7 +1020,7 @@ const AdmissionForm = () => {
                                             <Grid item xs={12} sm={6}>
                                                 <Typography variant="caption" color="textSecondary" display="block">Application number</Typography>
                                                 <Typography variant="body2" sx={{ fontWeight: 600, color: '#E31E24' }}>
-                                                   {applicationId ? `ADM/${applicationId.slice(-8).toUpperCase()}` : "NOT GENERATED"}
+                                                    {formData.admissionNo || "NOT GENERATED"}
                                                 </Typography>
                                             </Grid>
                                             <Grid item xs={12} sm={6}>
@@ -1415,11 +1417,14 @@ const AdmissionForm = () => {
                 <TextField
                     select
                     fullWidth
-                    label="Category"
+                    label="Caste Category"
                     value={formData.category}
                     onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    required
+                    error={!!errors.category}
+                    helperText={errors.category}
                 >
-                    {['EWS', 'OBC', 'GENERAL', 'SBC', 'SC', 'ST'].map(cat => (
+                    {['EWS', 'OBC', 'GENERAL', 'SBC', 'SC', 'ST', 'SEBC'].map(cat => (
                         <MenuItem key={cat} value={cat}>{cat}</MenuItem>
                     ))}
                 </TextField>
@@ -1834,7 +1839,7 @@ const AdmissionForm = () => {
 
     const renderStep2 = () => {
         const years = Array.from({ length: 31 }, (_, i) => (new Date().getFullYear() - i).toString());
-        const programLevel = (formData.programLevel || "").toUpperCase();
+        const programLevel = String(formData.programLevel || "").toUpperCase();
         const isDoctoral = ["DOCTORAL", "PH.D", "PHD"].some(v => programLevel.includes(v));
         const isPG = ["POSTGRADUATE", "PG", "POST GRADUATE"].some(v => programLevel.includes(v));
         const isUG = ["UNDERGRADUATE", "UG"].some(v => programLevel.includes(v));
@@ -2025,7 +2030,7 @@ const AdmissionForm = () => {
                 {!isD2D && (
                     <>
                         {renderSectionTitle("12th/HSC Details")}
-                        
+
                         {/* Hide result status and gujarat question for PG and Doctoral as per requirements */}
                         {!isPG && !isDoctoral && (
                             <>
@@ -2068,11 +2073,11 @@ const AdmissionForm = () => {
                                 required
                             >
                                 {[
+                                    "PHYSICS, CHEMISTRY, BIOLOGY & MATHS",
+                                    "PHYSICS, CHEMISTRY, BIOLOGY",
+                                    "PHYSICS, CHEMISTRY, MATHS",
                                     "ARTS & HUMANITIES",
                                     "COMMERCE",
-                                    "PHYSICS, CHEMISTRY & BIOLOGY",
-                                    "PHYSICS, CHEMISTRY & MATHEMATICS",
-                                    "VOCATIONAL",
                                     "OTHERS"
                                 ].map(stream => (
                                     <MenuItem key={stream} value={stream}>{stream}</MenuItem>
@@ -2107,7 +2112,7 @@ const AdmissionForm = () => {
                                 select
                                 fullWidth
                                 label="12th Board"
-                                value={['GSEB', 'CBSE', 'ICSE', 'IB', 'Other'].includes(formData.hscDetails.board) ? formData.hscDetails.board : (formData.hscDetails.board ? 'Other' : '')}
+                                value={['GHSEB', 'CBSE', 'ICSE', 'IB', 'Other'].includes(formData.hscDetails.board) ? formData.hscDetails.board : (formData.hscDetails.board ? 'Other' : '')}
                                 onChange={(e) => {
                                     const val = e.target.value;
                                     setFormData({
@@ -2117,12 +2122,12 @@ const AdmissionForm = () => {
                                 }}
                                 required
                             >
-                                {["GSEB", "CBSE", "ICSE", "IB", "Other"].map(board => (
+                                {["GHSEB", "CBSE", "ICSE", "IB", "Other"].map(board => (
                                     <MenuItem key={board} value={board}>{board}</MenuItem>
                                 ))}
                             </TextField>
                         </Grid>
-                        {(formData.hscDetails.board && !['GSEB', 'CBSE', 'ICSE', 'IB'].includes(formData.hscDetails.board)) && (
+                        {(formData.hscDetails.board && !['GHSEB', 'CBSE', 'ICSE', 'IB'].includes(formData.hscDetails.board)) && (
                             <Grid item xs={12} md={4}>
                                 <TextField
                                     fullWidth
@@ -2147,53 +2152,54 @@ const AdmissionForm = () => {
                                 ))}
                             </TextField>
                         </Grid>
-                        <Grid item xs={12} md={4}>
-                            <TextField
-                                select
-                                fullWidth
-                                label="12th Score Type"
-                                value={formData.hscDetails.scoreType}
-                                onChange={(e) => setFormData({ ...formData, hscDetails: { ...formData.hscDetails, scoreType: e.target.value } })}
-                                required
-                            >
-                                {['Percentage', 'Grade', 'CGPA'].map(t => (
-                                    <MenuItem key={t} value={t}>{t}</MenuItem>
-                                ))}
-                            </TextField>
-                        </Grid>
-                        <Grid item xs={12} md={4}>
-                            <TextField
-                                fullWidth
-                                label={getScoreLabel(formData.hscDetails.scoreType)}
-                                value={formData.hscDetails.scoreValue}
-                                onChange={(e) => setFormData({ ...formData, hscDetails: { ...formData.hscDetails, scoreValue: e.target.value } })}
-                                required
-                            />
-                        </Grid>
+                        {formData.hscDetails.resultStatus !== "Awaited" && (
+                            <>
+                                <Grid item xs={12} md={4}>
+                                    <TextField
+                                        select
+                                        fullWidth
+                                        label="12th Score Type"
+                                        value={formData.hscDetails.scoreType}
+                                        onChange={(e) => setFormData({ ...formData, hscDetails: { ...formData.hscDetails, scoreType: e.target.value } })}
+                                        required
+                                    >
+                                        {['Percentage', 'Grade', 'CGPA'].map(t => (
+                                            <MenuItem key={t} value={t}>{t}</MenuItem>
+                                        ))}
+                                    </TextField>
+                                </Grid>
+                                <Grid item xs={12} md={4}>
+                                    <TextField
+                                        fullWidth
+                                        label={getScoreLabel(formData.hscDetails.scoreType)}
+                                        value={formData.hscDetails.scoreValue}
+                                        onChange={(e) => setFormData({ ...formData, hscDetails: { ...formData.hscDetails, scoreValue: e.target.value } })}
+                                        required
+                                    />
+                                </Grid>
+                            </>
+                        )}
                     </>
                 )}
 
-                {/* Graduation Details - PG and Doctoral */}
-                {(isPG || isDoctoral) && (
+                {/* Graduation Details - PG, Doctoral, and LLB */}
+                {(isPG || isDoctoral || isLLB) && (
                     <>
                         {renderSectionTitle("Graduation Details")}
-                        
-                        {/* Hide result status for Doctoral */}
-                        {!isDoctoral && (
-                            <Grid item xs={12} md={12}>
-                                <FormControl component="fieldset">
-                                    <FormLabel component="legend">What is the status of your Under Graduate result?</FormLabel>
-                                    <RadioGroup
-                                        row
-                                        value={formData.graduationDetails.resultStatus}
-                                        onChange={(e) => setFormData({ ...formData, graduationDetails: { ...formData.graduationDetails, resultStatus: e.target.value } })}
-                                    >
-                                        <FormControlLabel value="Declared" control={<Radio sx={{ color: '#E31E24', '&.Mui-checked': { color: '#E31E24' } }} />} label="Declared" />
-                                        <FormControlLabel value="Awaited" control={<Radio sx={{ color: '#E31E24', '&.Mui-checked': { color: '#E31E24' } }} />} label="Awaited" />
-                                    </RadioGroup>
-                                </FormControl>
-                            </Grid>
-                        )}
+
+                        <Grid item xs={12} md={12}>
+                            <FormControl component="fieldset">
+                                <FormLabel component="legend">What is the status of your Under Graduate result?</FormLabel>
+                                <RadioGroup
+                                    row
+                                    value={formData.graduationDetails.resultStatus}
+                                    onChange={(e) => setFormData({ ...formData, graduationDetails: { ...formData.graduationDetails, resultStatus: e.target.value } })}
+                                >
+                                    <FormControlLabel value="Declared" control={<Radio sx={{ color: '#E31E24', '&.Mui-checked': { color: '#E31E24' } }} />} label="Declared" />
+                                    <FormControlLabel value="Awaited" control={<Radio sx={{ color: '#E31E24', '&.Mui-checked': { color: '#E31E24' } }} />} label="Awaited" />
+                                </RadioGroup>
+                            </FormControl>
+                        </Grid>
 
                         <Grid item xs={12} md={4}>
                             <TextField
@@ -2244,29 +2250,33 @@ const AdmissionForm = () => {
                                 ))}
                             </TextField>
                         </Grid>
-                        <Grid item xs={12} md={4}>
-                            <TextField
-                                select
-                                fullWidth
-                                label="Score Type"
-                                value={formData.graduationDetails.scoreType}
-                                onChange={(e) => setFormData({ ...formData, graduationDetails: { ...formData.graduationDetails, scoreType: e.target.value } })}
-                                required
-                            >
-                                {['Percentage', 'Grade', 'CGPA'].map(t => (
-                                    <MenuItem key={t} value={t}>{t}</MenuItem>
-                                ))}
-                            </TextField>
-                        </Grid>
-                        <Grid item xs={12} md={4}>
-                            <TextField
-                                fullWidth
-                                label={getScoreLabel(formData.graduationDetails.scoreType)}
-                                value={formData.graduationDetails.scoreValue}
-                                onChange={(e) => setFormData({ ...formData, graduationDetails: { ...formData.graduationDetails, scoreValue: e.target.value } })}
-                                required
-                            />
-                        </Grid>
+                        {formData.graduationDetails.resultStatus !== "Awaited" && (
+                            <>
+                                <Grid item xs={12} md={4}>
+                                    <TextField
+                                        select
+                                        fullWidth
+                                        label="Score Type"
+                                        value={formData.graduationDetails.scoreType}
+                                        onChange={(e) => setFormData({ ...formData, graduationDetails: { ...formData.graduationDetails, scoreType: e.target.value } })}
+                                        required
+                                    >
+                                        {['Percentage', 'Grade', 'CGPA'].map(t => (
+                                            <MenuItem key={t} value={t}>{t}</MenuItem>
+                                        ))}
+                                    </TextField>
+                                </Grid>
+                                <Grid item xs={12} md={4}>
+                                    <TextField
+                                        fullWidth
+                                        label={getScoreLabel(formData.graduationDetails.scoreType)}
+                                        value={formData.graduationDetails.scoreValue}
+                                        onChange={(e) => setFormData({ ...formData, graduationDetails: { ...formData.graduationDetails, scoreValue: e.target.value } })}
+                                        required
+                                    />
+                                </Grid>
+                            </>
+                        )}
 
                         {isDoctoral && (
                             <Grid item xs={12} md={8}>
@@ -2290,13 +2300,34 @@ const AdmissionForm = () => {
                 {isDoctoral && (
                     <>
                         {renderSectionTitle("Post-Graduation Details")}
+                        <Grid item xs={12}>
+                            <Alert severity="info" sx={{ mb: 1 }}>
+                                Note: Post Graduation details are optional. Please fill if applicable.
+                            </Alert>
+                        </Grid>
+
+                        {/* PG Result Status */}
+                        <Grid item xs={12} md={12}>
+                            <FormControl component="fieldset">
+                                <FormLabel component="legend">What is the status of Post Graduation Result?</FormLabel>
+                                <RadioGroup
+                                    row
+                                    value={formData.postGraduationDetails.resultStatus || "Declared"}
+                                    onChange={(e) => setFormData({ ...formData, postGraduationDetails: { ...formData.postGraduationDetails, resultStatus: e.target.value } })}
+                                >
+                                    <FormControlLabel value="Declared" control={<Radio sx={{ color: '#E31E24', '&.Mui-checked': { color: '#E31E24' } }} />} label="Declared" />
+                                    <FormControlLabel value="Awaited" control={<Radio sx={{ color: '#E31E24', '&.Mui-checked': { color: '#E31E24' } }} />} label="Awaited" />
+                                    <FormControlLabel value="Not Applicable" control={<Radio sx={{ color: '#E31E24', '&.Mui-checked': { color: '#E31E24' } }} />} label="Not Applicable" />
+                                </RadioGroup>
+                            </FormControl>
+                        </Grid>
+
                         <Grid item xs={12} md={4}>
                             <TextField
                                 fullWidth
                                 label="PG Programme"
                                 value={formData.postGraduationDetails.programme}
                                 onChange={(e) => setFormData({ ...formData, postGraduationDetails: { ...formData.postGraduationDetails, programme: e.target.value } })}
-                                required
                             />
                         </Grid>
                         <Grid item xs={12} md={4}>
@@ -2313,32 +2344,33 @@ const AdmissionForm = () => {
                                 label="PG University"
                                 value={formData.postGraduationDetails.university}
                                 onChange={(e) => setFormData({ ...formData, postGraduationDetails: { ...formData.postGraduationDetails, university: e.target.value } })}
-                                required
                             />
                         </Grid>
-                        <Grid item xs={12} md={4}>
-                            <TextField
-                                select
-                                fullWidth
-                                label="PG Score Type"
-                                value={formData.postGraduationDetails.scoreType}
-                                onChange={(e) => setFormData({ ...formData, postGraduationDetails: { ...formData.postGraduationDetails, scoreType: e.target.value } })}
-                                required
-                            >
-                                {['Percentage', 'Grade', 'CGPA'].map(t => (
-                                    <MenuItem key={t} value={t}>{t}</MenuItem>
-                                ))}
-                            </TextField>
-                        </Grid>
-                        <Grid item xs={12} md={4}>
-                            <TextField
-                                fullWidth
-                                label={getScoreLabel(formData.postGraduationDetails.scoreType)}
-                                value={formData.postGraduationDetails.scoreValue}
-                                onChange={(e) => setFormData({ ...formData, postGraduationDetails: { ...formData.postGraduationDetails, scoreValue: e.target.value } })}
-                                required
-                            />
-                        </Grid>
+                        {formData.postGraduationDetails.resultStatus !== "Awaited" && formData.postGraduationDetails.resultStatus !== "Not Applicable" && (
+                            <>
+                                <Grid item xs={12} md={4}>
+                                    <TextField
+                                        select
+                                        fullWidth
+                                        label="PG Score Type"
+                                        value={formData.postGraduationDetails.scoreType}
+                                        onChange={(e) => setFormData({ ...formData, postGraduationDetails: { ...formData.postGraduationDetails, scoreType: e.target.value } })}
+                                    >
+                                        {['Percentage', 'Grade', 'CGPA'].map(t => (
+                                            <MenuItem key={t} value={t}>{t}</MenuItem>
+                                        ))}
+                                    </TextField>
+                                </Grid>
+                                <Grid item xs={12} md={4}>
+                                    <TextField
+                                        fullWidth
+                                        label={getScoreLabel(formData.postGraduationDetails.scoreType)}
+                                        value={formData.postGraduationDetails.scoreValue}
+                                        onChange={(e) => setFormData({ ...formData, postGraduationDetails: { ...formData.postGraduationDetails, scoreValue: e.target.value } })}
+                                    />
+                                </Grid>
+                            </>
+                        )}
 
                         {/* M.Phil Details */}
                         <Grid item xs={12} sx={{ mt: 2 }}>
@@ -2510,30 +2542,88 @@ const AdmissionForm = () => {
                         </Grid>
                     </>
                 )}
+
+                {/* Documents Upload Section Integrated in Step 2 */}
+                <Grid item xs={12}>
+                    <Typography variant="h6" sx={{ fontWeight: 800, color: '#1e293b', mt: 4, mb: 1 }}>Document Upload</Typography>
+                    <Typography variant="caption" color="textSecondary" sx={{ mb: 3, display: 'block' }}>
+                        Maximum 5MB per file. (JPG, PNG, PDF)
+                    </Typography>
+                    <Grid container spacing={2}>
+                        {renderDocumentUploadCard("studentPhoto", "STUDENT PHOTO")}
+                        {renderDocumentUploadCard("marksheet10", "10th MARKSHEET")}
+                        {!isD2D && renderDocumentUploadCard("marksheet12", "12th MARKSHEET")}
+                        {renderDocumentUploadCard("aadharFront", "AADHAAR CARD (FRONT)")}
+                        {renderDocumentUploadCard("aadharBack", "AADHAAR CARD (BACK)")}
+                        {renderDocumentUploadCard("leavingCertificate", "LEAVING / TRANSFER CERTIFICATE")}
+                        {renderDocumentUploadCard("casteCertificate", "CASTE CERTIFICATE")}
+
+                        {(isPG || isDoctoral || isLLB) && (
+                            <>
+                                {renderDocumentUploadCard("gradSem1", "GRADUATION SEM 1 MARKSHEET")}
+                                {renderDocumentUploadCard("gradSem2", "GRADUATION SEM 2 MARKSHEET")}
+                                {renderDocumentUploadCard("gradSem3", "GRADUATION SEM 3 MARKSHEET")}
+                                {renderDocumentUploadCard("gradSem4", "GRADUATION SEM 4 MARKSHEET")}
+                                {renderDocumentUploadCard("gradSem5", "GRADUATION SEM 5 MARKSHEET")}
+                                {renderDocumentUploadCard("gradSem6", "GRADUATION SEM 6 MARKSHEET")}
+                                {renderDocumentUploadCard("gradDegreeCertificate", "GRADUATION DEGREE CERTIFICATE")}
+                            </>
+                        )}
+
+                        {isDoctoral && (
+                            <>
+                                {renderDocumentUploadCard("pgFinalSem", "POST GRADUATION FINAL SEM MARKSHEET")}
+                                {renderDocumentUploadCard("professionalQualCert", "PROFESSIONAL QUALIFICATION CERTIFICATE")}
+                                {renderDocumentUploadCard("netSletCert", "NET/SLET/JRF CERTIFICATE")}
+                            </>
+                        )}
+                        {renderDocumentUploadCard("migrationCertificate", "MIGRATION CERTIFICATE")}
+                    </Grid>
+                </Grid>
             </Grid>
         );
     };
 
     const renderApplicationFeeStep = () => {
-        const fee = applicationFee;
+        const fee = applicationFee ? { ...applicationFee, amount: 1 } : null; // applicationFee;
         return (
             <Grid container spacing={3}>
-                {renderSectionTitle("Fee Details & Document Upload")}
-                
+                {renderSectionTitle("Application Fee")}
+
                 <Grid item xs={12}>
                     <Box sx={{ p: 4, textAlign: 'center', bgcolor: 'rgba(227, 30, 36, 0.02)', borderRadius: 2, border: '1px solid rgba(227, 30, 36, 0.1)', mb: 4 }}>
                         <Typography variant="h5" sx={{ fontWeight: 800, color: '#E31E24', mb: 2 }}>
                             {fee ? `Application Fee: ₹${fee.amount}` : "Loading Fee Details..."}
                         </Typography>
-                        
+
                         <Alert severity="warning" sx={{ textAlign: 'left', mb: 3, border: '1px solid #ffcc00' }}>
-                            <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>Important Note:</Typography>
-                            <ul style={{ margin: 0, paddingLeft: '20px' }}>
-                                <li>Kindly pay the Application Fee to proceed with the application.</li>
-                                <li>The Application Fee is <strong>non-refundable</strong>.</li>
-                                <li>Ensure all documents are uploaded correctly before making the payment.</li>
-                            </ul>
+                            <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>Please Carefully read the information below:</Typography>
+                            <ol style={{ margin: 0, paddingLeft: '20px', fontSize: '0.85rem' }}>
+                                <li>Admission in programmes are subject to final approval of ACPC (Admission Committee) wherever applicable. Admission not approved by ACPC for any reason whatsoever would be considered as cancelled automatically and will be null & Void.</li>
+                                <li>This Receipt is valid subject to realization of Cheque.</li>
+                                <li>A fee of 150 is applicable for the check returns, and total amount, including fees and cheque return charges, should be paid online or in cash only.</li>
+                                <li>Upon non selection of a candidate as per University's Admission Policy, as decided from time to time, all fees except application fees non refundable.</li>
+                                <li>In case of an admission cancellation request from the candidate, in any case whatsoever, only the security deposit will be refundable.</li>
+                                <li>This Payment does not confirm the admission. Final admission subject to Verification of original documents and fulfillment of eligibility criteria.</li>
+                            </ol>
                         </Alert>
+
+                        <Box sx={{ mb: 3, textAlign: 'left' }}>
+                            <FormControlLabel
+                                control={
+                                    <Checkbox
+                                        checked={declarationAccepted}
+                                        onChange={(e) => setDeclarationAccepted(e.target.checked)}
+                                        color="primary"
+                                    />
+                                }
+                                label={
+                                    <Typography variant="body2" sx={{ fontWeight: 600, color: '#334155' }}>
+                                        I have read and agree to the above terms and conditions/payment instructions.
+                                    </Typography>
+                                }
+                            />
+                        </Box>
 
                         {formData.applicationFeeStatus === 'Paid' ? (
                             <Box sx={{ color: 'success.main', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, py: 2 }}>
@@ -2570,7 +2660,7 @@ const AdmissionForm = () => {
                                     variant="contained"
                                     size="large"
                                     onClick={() => handleInitiatePayment("application")}
-                                    disabled={!selectedGatewayId || paymentProcessing || !fee}
+                                    disabled={!selectedGatewayId || paymentProcessing || !fee || !declarationAccepted}
                                     sx={{ px: 8, py: 1.5, fontSize: '1.1rem', bgcolor: '#E31E24', '&:hover': { bgcolor: '#c41a1f' } }}
                                 >
                                     {paymentProcessing ? <CircularProgress size={24} color="inherit" /> : `Pay ₹${fee?.amount || '0'} Now`}
@@ -2579,67 +2669,109 @@ const AdmissionForm = () => {
                         )}
                     </Box>
                 </Grid>
-
-                {/* Documents Upload Section Moved Here */}
-                <Grid item xs={12}>
-                    <Typography variant="h6" sx={{ fontWeight: 800, color: '#1e293b', mb: 1 }}>Document Upload</Typography>
-                    <Typography variant="caption" color="textSecondary" sx={{ mb: 3, display: 'block' }}>
-                        Maximum 5MB per file. (JPG, PNG, PDF)
-                    </Typography>
-                    <Grid container spacing={2}>
-                        {renderDocumentUploadCard("studentPhoto", "STUDENT PHOTO")}
-                        {renderDocumentUploadCard("marksheet10", "10th MARKSHEET")}
-                        {!isD2D && renderDocumentUploadCard("marksheet12", "12th MARKSHEET")}
-                        {renderDocumentUploadCard("aadharFront", "AADHAAR CARD (FRONT)")}
-                        {renderDocumentUploadCard("aadharBack", "AADHAAR CARD (BACK)")}
-                        {renderDocumentUploadCard("leavingCertificate", "LEAVING / TRANSFER CERTIFICATE")}
-                        {renderDocumentUploadCard("casteCertificate", "CASTE CERTIFICATE")}
-                        
-                        {(isPG || isDoctoral) && (
-                            <>
-                                {renderDocumentUploadCard("gradSem1", "GRADUATION SEM 1 MARKSHEET")}
-                                {renderDocumentUploadCard("gradSem2", "GRADUATION SEM 2 MARKSHEET")}
-                                {renderDocumentUploadCard("gradSem3", "GRADUATION SEM 3 MARKSHEET")}
-                                {renderDocumentUploadCard("gradSem4", "GRADUATION SEM 4 MARKSHEET")}
-                                {renderDocumentUploadCard("gradSem5", "GRADUATION SEM 5 MARKSHEET")}
-                                {renderDocumentUploadCard("gradSem6", "GRADUATION SEM 6 MARKSHEET")}
-                                {renderDocumentUploadCard("gradDegreeCertificate", "GRADUATION DEGREE CERTIFICATE")}
-                            </>
-                        )}
-
-                        {isDoctoral && (
-                            <>
-                                {renderDocumentUploadCard("pgFinalSem", "POST GRADUATION FINAL SEM MARKSHEET")}
-                                {renderDocumentUploadCard("professionalQualCert", "PROFESSIONAL QUALIFICATION CERTIFICATE")}
-                                {renderDocumentUploadCard("netSletCert", "NET/SLET/JRF CERTIFICATE")}
-                            </>
-                        )}
-                        {renderDocumentUploadCard("migrationCertificate", "MIGRATION CERTIFICATE")}
-                    </Grid>
-                </Grid>
             </Grid>
         );
     };
 
     const renderProvisionalFeeStep = () => {
-        const fee = provisionalFee;
+        // Fallback fee logic: Rs 5000 for all, Rs 1500 for Doctoral entrance test
+        // If NET/SLET/JRF cleared for Doctoral, fee is 0 (exempted from JGET)
+        let fee = provisionalFee;
+        if (!fee) {
+            if (isDoctoral) {
+                const isExempt = formData.clearedNetSletJrf === "Yes";
+                fee = { amount: isExempt ? 0 : 1500, feeshead: isExempt ? 'Entrance Test Fee (Exempted)' : 'Entrance Test Fee (JGET)' };
+            } else {
+                fee = { amount: 5000, feeshead: 'Provisional Fee' };
+            }
+        } else if (isDoctoral && formData.clearedNetSletJrf === "Yes") {
+            fee = { ...fee, amount: 0, feeshead: 'Entrance Test Fee (Exempted from JGET)' };
+        }
+        if (fee && fee.amount > 0) fee = { ...fee, amount: 1 }; // Hardcoded to 1 for testing
+        const feeLabel = isDoctoral ? 'Entrance Test Fee' : 'Provisional Fee';
         return (
             <Grid container spacing={3}>
-                {renderSectionTitle("Provisional Fee Details")}
+                {renderSectionTitle(`${feeLabel} & Final Review`)}
+
+                {/* Application Summary Review */}
+                <Grid item xs={12}>
+                    <Paper variant="outlined" sx={{ p: 3, borderRadius: 2, bgcolor: '#f8fafc', mb: 3 }}>
+                        <Typography variant="h6" gutterBottom sx={{ fontWeight: 700 }}>Application Summary</Typography>
+                        <Divider sx={{ mb: 2 }} />
+                        <Grid container spacing={2}>
+                            <Grid item xs={12} sm={4}>
+                                <Typography variant="caption" color="textSecondary">Full Name</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>{formData.fullName}</Typography>
+                            </Grid>
+                            <Grid item xs={12} sm={4}>
+                                <Typography variant="caption" color="textSecondary">Program</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>{formData.program}</Typography>
+                            </Grid>
+                            <Grid item xs={12} sm={4}>
+                                <Typography variant="caption" color="textSecondary">Application Fee</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 600, color: formData.applicationFeeStatus === 'Paid' ? 'success.main' : 'error.main' }}>
+                                    {formData.applicationFeeStatus}
+                                </Typography>
+                            </Grid>
+                        </Grid>
+                    </Paper>
+                </Grid>
+
+                {/* SOP Section */}
+                <Grid item xs={12}>
+                    <Box sx={{ mb: 3 }}>
+                        <Typography variant="subtitle1" gutterBottom sx={{ fontWeight: 700 }}>Statement of Purpose (SOP)</Typography>
+                        <TextField
+                            fullWidth
+                            multiline
+                            rows={4}
+                            placeholder="Describe your academic and professional goals..."
+                            value={formData.sop || ""}
+                            onChange={(e) => setFormData({ ...formData, sop: e.target.value })}
+                        />
+                    </Box>
+                </Grid>
+
+                {/* Payment Section */}
                 <Grid item xs={12}>
                     <Box sx={{ p: 4, textAlign: 'center', bgcolor: 'rgba(227, 30, 36, 0.02)', borderRadius: 2, border: '1px solid rgba(227, 30, 36, 0.1)' }}>
                         <Typography variant="h5" sx={{ fontWeight: 800, color: '#E31E24', mb: 2 }}>
-                            {fee ? `Provisional Fee: ₹${fee.amount}` : "Provisional Fee Not Found"}
+                            {fee ? `${feeLabel}: ₹${fee.amount}` : "Loading Fee Details..."}
                         </Typography>
+                        {isDoctoral && formData.clearedNetSletJrf === "Yes" && (
+                            <Alert severity="success" sx={{ mb: 2 }}>
+                                You are exempted from JGET entrance test fee as you have cleared NET/SLET/JRF.
+                            </Alert>
+                        )}
 
-                        <Alert severity="info" sx={{ textAlign: 'left', mb: 3 }}>
-                            <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>Important Note:</Typography>
-                            <ul style={{ margin: 0, paddingLeft: '20px' }}>
-                                <li>Payment of Provisional Fee is required to secure your seat.</li>
-                                <li>This amount will be adjusted against your first semester fees.</li>
-                                <li>Registration will be confirmed only after successful payment.</li>
-                            </ul>
+                        <Alert severity="warning" sx={{ textAlign: 'left', mb: 3, border: '1px solid #ffcc00' }}>
+                            <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>Please Carefully read the information below:</Typography>
+                            <ol style={{ margin: 0, paddingLeft: '20px', fontSize: '0.85rem' }}>
+                                <li>Admission in programmes are subject to final approval of ACPC (Admission Committee) wherever applicable. Admission not approved by ACPC for any reason whatsoever would be considered as cancelled automatically and will be null & Void.</li>
+                                <li>This Receipt is valid subject to realization of Cheque.</li>
+                                <li>A fee of 150 is applicable for the check returns, and total amount, including fees and cheque return charges, should be paid online or in cash only.</li>
+                                <li>Upon non selection of a candidate as per University's Admission Policy, as decided from time to time, all fees except application fees non refundable.</li>
+                                <li>In case of an admission cancellation request from the candidate, in any case whatsoever, only the security deposit will be refundable.</li>
+                                <li>This Payment does not confirm the admission. Final admission subject to Verification of original documents and fulfillment of eligibility criteria.</li>
+                            </ol>
                         </Alert>
+
+                        <Box sx={{ mb: 3, textAlign: 'left' }}>
+                            <FormControlLabel
+                                control={
+                                    <Checkbox
+                                        checked={declarationAccepted}
+                                        onChange={(e) => setDeclarationAccepted(e.target.checked)}
+                                        color="primary"
+                                    />
+                                }
+                                label={
+                                    <Typography variant="body2" sx={{ fontWeight: 600, color: '#334155' }}>
+                                        I have read and agree to the above terms and conditions/payment instructions.
+                                    </Typography>
+                                }
+                            />
+                        </Box>
 
                         {formData.provisionalFeeStatus === 'Paid' ? (
                             <Box sx={{ color: 'success.main', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, py: 2 }}>
@@ -2647,6 +2779,14 @@ const AdmissionForm = () => {
                                 <Box sx={{ textAlign: 'left' }}>
                                     <Typography variant="h6" sx={{ fontWeight: 700 }}>Payment Successful</Typography>
                                     <Typography variant="body2">Transaction ID: {formData.provisionalFeeTxnId}</Typography>
+                                </Box>
+                            </Box>
+                        ) : fee && fee.amount === 0 ? (
+                            <Box sx={{ color: 'success.main', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, py: 2 }}>
+                                <CheckCircleIcon sx={{ fontSize: 40 }} />
+                                <Box sx={{ textAlign: 'left' }}>
+                                    <Typography variant="h6" sx={{ fontWeight: 700 }}>Exempted from Entrance Test Fee</Typography>
+                                    <Typography variant="body2">You are exempted from JGET as you have cleared NET/SLET/JRF.</Typography>
                                 </Box>
                             </Box>
                         ) : (
@@ -2660,7 +2800,7 @@ const AdmissionForm = () => {
                                                 variant={selectedGatewayId === gw._id ? "contained" : "outlined"}
                                                 onClick={() => setSelectedGatewayId(gw._id)}
                                                 sx={{
-                                                    height: '60px',
+                                                    height: '50px',
                                                     borderColor: '#E31E24',
                                                     color: selectedGatewayId === gw._id ? 'white' : '#E31E24',
                                                     bgcolor: selectedGatewayId === gw._id ? '#E31E24' : 'transparent',
@@ -2676,7 +2816,7 @@ const AdmissionForm = () => {
                                     variant="contained"
                                     size="large"
                                     onClick={() => handleInitiatePayment("provisional")}
-                                    disabled={!selectedGatewayId || paymentProcessing || !fee}
+                                    disabled={!selectedGatewayId || paymentProcessing || !fee || !declarationAccepted}
                                     sx={{ px: 8, py: 1.5, fontSize: '1.1rem', bgcolor: '#E31E24', '&:hover': { bgcolor: '#c41a1f' } }}
                                 >
                                     {paymentProcessing ? <CircularProgress size={24} color="inherit" /> : `Pay ₹${fee?.amount || '0'} Now`}
@@ -2689,64 +2829,6 @@ const AdmissionForm = () => {
         );
     };
 
-    const renderStep6 = () => (
-        <Grid container spacing={3}>
-            {renderSectionTitle("Final Review")}
-            <Grid item xs={12}>
-                <Alert severity="success" sx={{ mb: 3 }}>
-                    Please review all your details carefully. Once submitted, you cannot edit the information.
-                </Alert>
-                <Paper variant="outlined" sx={{ p: 3, borderRadius: 2 }}>
-                    <Typography variant="h6" gutterBottom>Application Summary</Typography>
-                    <Divider sx={{ mb: 2 }} />
-                    <Grid container spacing={2}>
-                        <Grid item xs={12} sm={6}>
-                            <Typography variant="caption" color="textSecondary">Full Name</Typography>
-                            <Typography variant="body1" sx={{ fontWeight: 600 }}>{formData.fullName}</Typography>
-                        </Grid>
-                        <Grid item xs={12} sm={6}>
-                            <Typography variant="caption" color="textSecondary">Program</Typography>
-                            <Typography variant="body1" sx={{ fontWeight: 600 }}>{formData.program}</Typography>
-                        </Grid>
-                        <Grid item xs={12} sm={6}>
-                            <Typography variant="caption" color="textSecondary">Application Fee</Typography>
-                            <Typography variant="body1" sx={{ fontWeight: 600, color: formData.applicationFeeStatus === 'Paid' ? 'success.main' : 'error.main' }}>
-                                {formData.applicationFeeStatus}
-                            </Typography>
-                        </Grid>
-                        <Grid item xs={12} sm={6}>
-                            <Typography variant="caption" color="textSecondary">Provisional Fee</Typography>
-                            <Typography variant="body1" sx={{ fontWeight: 600, color: formData.provisionalFeeStatus === 'Paid' ? 'success.main' : 'error.main' }}>
-                                {formData.provisionalFeeStatus}
-                            </Typography>
-                        </Grid>
-                    </Grid>
-                </Paper>
-            </Grid>
-        </Grid>
-    );
-
-    const renderStep5 = () => (
-        <Grid container spacing={3}>
-            {renderSectionTitle("Statement of Purpose (SOP)")}
-            <Grid item xs={12}>
-                <Alert severity="info" sx={{ mb: 3 }}>
-                    Share your vision, research interests (if Doctoral), and why you choose to join our university. 
-                    Maximum 1000 words.
-                </Alert>
-                <TextField
-                    fullWidth
-                    multiline
-                    rows={12}
-                    label="Explain your Purpose"
-                    placeholder="Describe your academic and professional goals..."
-                    value={formData.sop || ""}
-                    onChange={(e) => setFormData({ ...formData, sop: e.target.value })}
-                />
-            </Grid>
-        </Grid>
-    );
-
     const renderContent = () => {
         switch (activeStep) {
             case 0: return renderStep0();
@@ -2754,8 +2836,6 @@ const AdmissionForm = () => {
             case 2: return renderStep2();
             case 3: return renderApplicationFeeStep();
             case 4: return renderProvisionalFeeStep();
-            case 5: return renderStep5();
-            case 6: return renderStep6();
             default: return null;
         }
     };

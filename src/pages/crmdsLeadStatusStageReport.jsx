@@ -7,12 +7,12 @@ import { DataGrid } from "@mui/x-data-grid";
 import {
     BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer, Cell, LabelList, PieChart, Pie, Legend
 } from "recharts";
-import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import autoTable from "jspdf-autotable";
 import global1 from "./global1.js";
+import { addPdfReportHeader, createReportWorkbook, formatReportDateRange, writeReportWorkbook } from "../utils/crmReportExport.js";
 import FilterAltIcon from '@mui/icons-material/FilterAlt';
 import DownloadIcon from '@mui/icons-material/Download';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
@@ -28,6 +28,11 @@ const CrmdsLeadStatusStageReport = () => {
     const [loading, setLoading] = useState(false);
     const chartRef = useRef();
     const colid = global1.colid;
+    const totalLeads = summary.reduce((total, row) => total + (Number(row.noOfLeads) || 0), 0);
+    const reportFilters = {
+        "Date Range": formatReportDateRange(startDate, endDate),
+        "Counsellor": counselor === "ALL" ? "All Counsellors" : counselor
+    };
 
     const loadCounselors = async () => {
         try {
@@ -66,15 +71,17 @@ const CrmdsLeadStatusStageReport = () => {
 
     const exportExcel = () => {
         if (!summary.length) return alert("No data to export");
-        const exportData = summary.map(d => ({
-            "Pipeline Stage": d.pipelineStage,
-            "No. of Leads": d.noOfLeads,
-            "Counsellor Name": d.counsellorName
-        }));
-        const worksheet = XLSX.utils.json_to_sheet(exportData);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "Lead Status Stage Wise");
-        const buffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+        const headers = ["Pipeline Stage", "No. of Leads", "Counsellor Name"];
+        const rows = summary.map(d => [d.pipelineStage, d.noOfLeads, d.counsellorName]);
+        const workbook = createReportWorkbook({
+            title: "Lead Status (Stage Wise) Report",
+            sheetName: "Lead Status Stage Wise",
+            filters: reportFilters,
+            headers,
+            rows,
+            totalRow: ["Total", totalLeads, ""]
+        });
+        const buffer = writeReportWorkbook(workbook);
         saveAs(new Blob([buffer], { type: "application/octet-stream" }), "Lead_Status_Stage_Report.xlsx");
     };
 
@@ -82,15 +89,9 @@ const CrmdsLeadStatusStageReport = () => {
         if (!summary.length) return alert("No data to export");
         const pdf = new jsPDF("p", "mm", "a4");
 
-        pdf.setFontSize(22);
-        pdf.setTextColor(67, 56, 202);
-        pdf.text("Lead Status (Stage Wise) Report", 14, 20);
-        pdf.setFontSize(11);
-        pdf.setTextColor(100, 116, 139);
-        pdf.text(`Generated on: ${new Date().toLocaleString()}`, 14, 28);
-        pdf.text(`Total Entries: ${summary.length}`, 14, 34);
-
-        let currentY = 40;
+        let currentY = addPdfReportHeader(pdf, "Lead Status (Stage Wise) Report", reportFilters, [67, 56, 202]);
+        pdf.text(`Total Leads: ${totalLeads}`, 14, currentY);
+        currentY += 6;
 
         if (chartRef.current) {
             await new Promise(resolve => setTimeout(resolve, 800));
@@ -106,8 +107,10 @@ const CrmdsLeadStatusStageReport = () => {
             startY: currentY,
             head: [["Pipeline Stage", "No. of Leads", "Counsellor Name"]],
             body: summary.map(r => [r.pipelineStage, r.noOfLeads, r.counsellorName]),
+            foot: [["Total", totalLeads, ""]],
             styles: { fontSize: 10, cellPadding: 3 },
             headStyles: { fillColor: [67, 56, 202], textColor: 255 },
+            footStyles: { fillColor: [67, 56, 202], textColor: 255, fontStyle: "bold" },
             alternateRowStyles: { fillColor: [245, 247, 255] },
             margin: { left: 14, right: 14 }
         });

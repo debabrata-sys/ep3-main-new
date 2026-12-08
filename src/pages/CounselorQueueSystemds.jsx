@@ -23,33 +23,29 @@ import {
   CheckCircle as AttendIcon,
   Refresh as RefreshIcon,
   Search as SearchIcon,
+  FileDownload as FileDownloadIcon,
 } from "@mui/icons-material";
 import {
   DataGrid,
   GridToolbarContainer,
   GridToolbarQuickFilter,
-  GridToolbarExport,
 } from "@mui/x-data-grid";
 import { useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
-import * as XLSX from 'xlsx';
+
 import ep1 from "../api/ep1";
 import global1 from "./global1";
+import { saveAs } from "file-saver";
+import {
+  createReportWorkbook,
+  formatReportDateRange,
+  writeReportWorkbook,
+} from "../utils/crmReportExport";
 
-const CustomToolbar = ({ onExport }) => {
+const CustomToolbar = () => {
   return (
     <GridToolbarContainer sx={{ p: 1 }}>
       <GridToolbarQuickFilter debounceMs={500} />
-      <Box sx={{ flexGrow: 1 }} />
-      <Button
-        size="small"
-        onClick={onExport}
-        startIcon={<RefreshIcon />}
-        sx={{ mr: 1 }}
-      >
-        Export All (Filtered)
-      </Button>
-      <GridToolbarExport />
     </GridToolbarContainer>
   );
 };
@@ -74,6 +70,7 @@ const CounselorQueueSystemds = () => {
   const [sources, setSources] = useState([]);
 
   const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "success" });
+  const canExport = global1.role !== "CampusCounselor";
 
   useEffect(() => {
     fetchMetadata();
@@ -127,6 +124,89 @@ const CounselorQueueSystemds = () => {
     setLoading(false);
   };
 
+  const buildQueueParams = (page = 1, pageSize = paginationModel.pageSize) => ({
+    colid: global1.colid,
+    user: global1.user,
+    role: global1.role,
+    assignedto: global1.user,
+    counselor_attendentstatus: tabValue === 0 ? "No" : "Yes",
+    attendentstatus: "Yes",
+    landing_page_slug: "campus-enquiry-tuhw3c",
+    ...filters,
+    page,
+    pageSize,
+  });
+
+  const exportLeads = async () => {
+    try {
+      const pageSize = Math.max(totalRows, leads.length, 1000);
+      const res = await ep1.get("/api/v2/getallleadsds", {
+        params: buildQueueParams(1, pageSize),
+      });
+
+      if (!res.data.success) {
+        showSnackbar("Failed to export leads", "error");
+        return;
+      }
+
+      const exportRows = res.data.data || [];
+      if (!exportRows.length) {
+        showSnackbar("No data to export", "warning");
+        return;
+      }
+
+      const headers = [
+        "Score",
+        "Name",
+        "Phone",
+        "Email",
+        "Category",
+        "Program",
+        "City",
+        "State",
+        "Source",
+        "Stage",
+        "Created Date",
+      ];
+      const rows = exportRows.map((lead) => [
+        lead.lead_score || 0,
+        lead.name || "",
+        lead.phone || "",
+        lead.email || "",
+        lead.category || "",
+        lead.program || "",
+        lead.city || "",
+        lead.state || "",
+        lead.source || "",
+        lead.pipeline_stage || "",
+        lead.createdAt ? dayjs(lead.createdAt).format("DD/MM/YYYY") : "",
+      ]);
+
+      const workbook = createReportWorkbook({
+        title: "Counselor Lead Queue Export",
+        sheetName: "Counselor Queue",
+        filters: {
+          "Queue Status": tabValue === 0 ? "Waiting Queue" : "Attended List",
+          "Date Range": formatReportDateRange(filters.startDate, filters.endDate),
+          "Search": filters.search || "All",
+          "Source": filters.source,
+          "Category": filters.category,
+          "Counsellor": global1.user || "All",
+          "Role": global1.role || "All",
+        },
+        headers,
+        rows,
+        totalRow: [`Total Leads: ${exportRows.length}`, "", "", "", "", "", "", "", "", "", ""],
+      });
+
+      const buffer = writeReportWorkbook(workbook);
+      saveAs(new Blob([buffer], { type: "application/octet-stream" }), "Counselor_Lead_Queue_Export.xlsx");
+    } catch (err) {
+      console.error("Error exporting leads:", err);
+      showSnackbar("Failed to export leads", "error");
+    }
+  };
+
   const handleMarkAttended = async (id) => {
     if (!window.confirm("Mark this lead as attended?")) return;
 
@@ -146,54 +226,7 @@ const CounselorQueueSystemds = () => {
     }
   };
 
-  const handleExport = async () => {
-    setLoading(true);
-    try {
-      const params = {
-        colid: global1.colid,
-        user: global1.user,
-        role: global1.role,
-        assignedto: global1.user,
-        counselor_attendentstatus: tabValue === 0 ? "No" : "Yes",
-        attendentstatus: "Yes",
-        landing_page_slug: "campus-enquiry-tuhw3c",
-        ...filters,
-        page: 1,
-        pageSize: 10000,
-      };
 
-      const res = await ep1.get("/api/v2/getallleadsds", { params });
-      if (res.data.success && res.data.data.length > 0) {
-        const dataToExport = res.data.data.map(lead => ({
-          Name: lead.name,
-          Phone: lead.phone,
-          Email: lead.email,
-          Category: lead.category,
-          Program: lead.program,
-          Source: lead.source,
-          Stage: lead.pipeline_stage,
-          City: lead.city,
-          State: lead.state,
-          Score: lead.lead_score,
-          AssignedTo: lead.assignedto,
-          CounselorAttended: lead.counselor_attendentstatus || "No",
-          CreatedAt: dayjs(lead.createdAt).format("DD MMM YYYY")
-        }));
-
-        const ws = XLSX.utils.json_to_sheet(dataToExport);
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, "Leads");
-        XLSX.writeFile(wb, `Counselor_Queue_${tabValue === 0 ? "Waiting" : "Attended"}_${dayjs().format("YYYY-MM-DD")}.xlsx`);
-        showSnackbar("Export successful", "success");
-      } else {
-        showSnackbar("No data to export", "info");
-      }
-    } catch (err) {
-      console.error("Export error:", err);
-      showSnackbar("Failed to export data", "error");
-    }
-    setLoading(false);
-  };
 
   const showSnackbar = (message, severity) => {
     setSnackbar({ open: true, message, severity });
@@ -286,14 +319,27 @@ const CounselorQueueSystemds = () => {
             Manage your assigned leads and counselings
           </Typography>
         </Box>
-        <Button
-          variant="outlined"
-          startIcon={<RefreshIcon />}
-          onClick={() => fetchLeads()}
-          disabled={loading}
-        >
-          Refresh
-        </Button>
+        <Box sx={{ display: "flex", gap: 1 }}>
+          {canExport && (
+            <Button
+              variant="outlined"
+              color="success"
+              startIcon={<FileDownloadIcon />}
+              onClick={exportLeads}
+              disabled={loading}
+            >
+              Export
+            </Button>
+          )}
+          <Button
+            variant="outlined"
+            startIcon={<RefreshIcon />}
+            onClick={() => fetchLeads()}
+            disabled={loading}
+          >
+            Refresh
+          </Button>
+        </Box>
       </Box>
 
       {/* Filters Section */}
@@ -417,7 +463,7 @@ const CounselorQueueSystemds = () => {
             paginationModel={paginationModel}
             onPaginationModelChange={(newModel) => setPaginationModel(newModel)}
             slots={{
-              toolbar: () => <CustomToolbar onExport={handleExport} />
+              toolbar: CustomToolbar
             }}
             pageSizeOptions={[10, 25, 50, 100]}
             sx={{

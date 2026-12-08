@@ -7,12 +7,12 @@ import { DataGrid } from "@mui/x-data-grid";
 import {
     PieChart, Pie, Tooltip, ResponsiveContainer, Cell, Legend
 } from "recharts";
-import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import autoTable from "jspdf-autotable";
 import global1 from "./global1.js";
+import { addPdfReportHeader, createReportWorkbook, writeReportWorkbook } from "../utils/crmReportExport.js";
 import FilterAltIcon from '@mui/icons-material/FilterAlt';
 import DownloadIcon from '@mui/icons-material/Download';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
@@ -26,6 +26,11 @@ const CrmdsUntouchedLeadReport = () => {
     const [loading, setLoading] = useState(false);
     const chartRef = useRef();
     const colid = global1.colid;
+    const totalDaysPending = leads.reduce((total, row) => total + (Number(row.daysPending) || 0), 0);
+    const reportFilters = {
+        "Counsellor": counselor === "ALL" ? "All Counsellors" : counselor,
+        "Date Range": "All Dates"
+    };
 
     const loadCounselors = async () => {
         try {
@@ -50,30 +55,26 @@ const CrmdsUntouchedLeadReport = () => {
 
     const exportExcel = () => {
         if (!leads.length) return alert("No data");
-        const exportData = leads.map(d => ({
-            "Lead Name": d.leadName,
-            "Mobile": d.mobile,
-            "Assigned Counsellor": d.assignedCounsellor,
-            "Days Pending": d.daysPending
-        }));
-        const worksheet = XLSX.utils.json_to_sheet(exportData);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "Untouched Leads");
-        saveAs(new Blob([XLSX.write(workbook, { bookType: "xlsx", type: "array" })], { type: "application/octet-stream" }), "Untouched_Leads.xlsx");
+        const headers = ["Lead Name", "Mobile", "Assigned Counsellor", "Days Pending"];
+        const rows = leads.map(d => [d.leadName, d.mobile, d.assignedCounsellor, d.daysPending]);
+        const workbook = createReportWorkbook({
+            title: "Untouched Lead Report",
+            sheetName: "Untouched Leads",
+            filters: reportFilters,
+            headers,
+            rows,
+            totalRow: [`Total Leads: ${leads.length}`, "", "", totalDaysPending]
+        });
+        saveAs(new Blob([writeReportWorkbook(workbook)], { type: "application/octet-stream" }), "Untouched_Leads.xlsx");
     };
 
     const exportPDF = async () => {
         if (!leads.length) return alert("No data");
         const pdf = new jsPDF("p", "mm", "a4");
         
-        pdf.setFontSize(20);
-        pdf.setTextColor(225, 29, 72);
-        pdf.text("Untouched Lead Report", 14, 20);
-        pdf.setFontSize(10);
-        pdf.setTextColor(100, 116, 139);
-        pdf.text(`Generated on: ${new Date().toLocaleString()}`, 14, 28);
-
-        let currentY = 35;
+        let currentY = addPdfReportHeader(pdf, "Untouched Lead Report", reportFilters, [225, 29, 72]);
+        pdf.text(`Total Leads: ${leads.length}`, 14, currentY);
+        currentY += 6;
 
         if (chartRef.current) {
             // Wait for any potential rendering/animations
@@ -95,7 +96,9 @@ const CrmdsUntouchedLeadReport = () => {
             startY: currentY,
             head: [["Lead Name", "Mobile", "Assigned Counsellor", "Days Pending"]],
             body: leads.map(r => [r.leadName, r.mobile, r.assignedCounsellor, r.daysPending]),
+            foot: [[`Total Leads: ${leads.length}`, "", "", totalDaysPending]],
             headStyles: { fillColor: [225, 29, 72] },
+            footStyles: { fillColor: [225, 29, 72], textColor: 255, fontStyle: "bold" },
             alternateRowStyles: { fillColor: [255, 241, 242] }
         });
         pdf.save("Untouched_Leads.pdf");

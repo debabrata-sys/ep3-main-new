@@ -1,14 +1,89 @@
 import React, { useState, useEffect } from 'react';
+import { createRoot } from 'react-dom/client';
 import {
     Box, Typography, Tabs, Tab, Dialog, DialogTitle, DialogContent, DialogActions,
     Chip, Button, Paper, Grid, FormControl, InputLabel, Select, MenuItem,
     TextField, Switch, FormControlLabel, Autocomplete
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
+import * as XLSX from 'xlsx';
 import ep1 from '../api/ep1';
 import global1 from './global1';
 import POInvoiceTemplate2 from './POInvoiceTemplate2';
 import ImprestManagerds2 from './ImprestManagerds2';
+import PRTemplate2 from './PRTemplate2';
+
+const exportDate = () => new Date().toISOString().slice(0, 10);
+
+const formatExportValue = (value) => {
+    if (value === undefined || value === null) return '';
+    if (value instanceof Date) return value.toLocaleString('en-GB');
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value)) {
+        const parsed = new Date(value);
+        return isNaN(parsed.getTime()) ? value : parsed.toLocaleString('en-GB');
+    }
+    if (Array.isArray(value) || typeof value === 'object') return JSON.stringify(value);
+    return value;
+};
+
+const normalizeDateValue = (value) => {
+    if (!value) return null;
+    if (value instanceof Date || typeof value === 'string' || typeof value === 'number') return value;
+    if (typeof value !== 'object') return null;
+
+    if (value.$date) return value.$date;
+    if (value.date) return value.date;
+    if (value.iso) return value.iso;
+    if (value.value) return value.value;
+    if (typeof value.seconds === 'number') return value.seconds * 1000;
+    if (typeof value._seconds === 'number') return value._seconds * 1000;
+    if (value.year && value.month && value.day) return new Date(value.year, Number(value.month) - 1, value.day);
+
+    return null;
+};
+
+const formatDateValue = (value) => {
+    const normalized = normalizeDateValue(value);
+    if (!normalized) return 'N/A';
+
+    const date = new Date(normalized);
+    return isNaN(date.getTime()) ? 'N/A' : date.toLocaleString('en-GB');
+};
+
+const toExportHeader = (key) =>
+    key
+        .replace(/_/g, ' ')
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .replace(/\b\w/g, (char) => char.toUpperCase());
+
+const buildExportRows = (rows) => {
+    const unwantedFields = new Set(['id', '__v', 'approvalLog']);
+    return rows.map((row) =>
+        Object.keys(row).reduce((acc, key) => {
+            if (!unwantedFields.has(key)) {
+                acc[toExportHeader(key)] = formatExportValue(row[key]);
+            }
+            return acc;
+        }, {})
+    );
+};
+
+const writeXlsx = (rows, sheetName, fileName) => {
+    if (!rows || rows.length === 0) {
+        alert('No data to export');
+        return;
+    }
+    const ws = XLSX.utils.json_to_sheet(buildExportRows(rows));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+    XLSX.writeFile(wb, `${fileName}_${exportDate()}.xlsx`);
+};
+
+const appendQueryParam = (url, key, value) => {
+    if (value === undefined || value === null || value === '') return url;
+    return `${url}&${key}=${encodeURIComponent(value)}`;
+};
 
 const PurchaseOrderDashboardNewds2 = ({ role }) => {
     const currentRole = global1.role; // Always use actual runtime role from global state
@@ -39,11 +114,14 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
     const [newItemQty, setNewItemQty] = useState('');
     const [newItemPrice, setNewItemPrice] = useState('');
 
-    const [instName, setInstName] = useState("PEOPLE'S PUBLIC SCHOOL");
+    const [instName, setInstName] = useState("People's University");
     const [instAddress, setInstAddress] = useState("BHANPUR, KAROND BYPASS ROAD, BHOPAL (M.P.) - 462010");
     const [instPhone, setInstPhone] = useState("(0755) 4005170");
     const [instShortName, setInstShortName] = useState("PPS");
     const [isAmendment, setIsAmendment] = useState(false);
+    const [poPrintConfigs, setPoPrintConfigs] = useState([]);
+    const [selectedPoConfigId, setSelectedPoConfigId] = useState('');
+    const [globalMake, setGlobalMake] = useState('');
 
     const [approvalConfig, setApprovalConfig] = useState([]);
     const [poConfig, setPoConfig] = useState({ notes: '', terms: '' });
@@ -53,6 +131,7 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
     const [prRowCount, setPrRowCount] = useState(0);
     const [poRowCount, setPoRowCount] = useState(0);
     const [loading, setLoading] = useState(false);
+    const [selectedPRs, setSelectedPRs] = useState([]);
 
     // Add-to-PO Modal State
     const [openPOModal, setOpenPOModal] = useState(false);
@@ -107,12 +186,12 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
             }
             if (tabValue === 1) {
                 await fetchStoreRequests();
-                fetchVendors(); fetchAllItems(); fetchVendorItems(); fetchPoConfig(); fetchDeliveryTypes();
+                fetchVendors(); fetchAllItems(); fetchVendorItems(); fetchPoConfig(); fetchPOPrintConfigs(); fetchDeliveryTypes();
             }
             if (tabValue === 2) {
                 const page = poPaginationModel.page + 1;
                 const limit = poPaginationModel.pageSize;
-                await fetchPOs(page, limit); fetchApprovalConfig(); fetchPoConfig(); fetchDeliveryTypes();
+                await fetchPOs(page, limit); fetchApprovalConfig(); fetchPoConfig(); fetchPOPrintConfigs(); fetchDeliveryTypes();
             }
             setLoading(false);
         };
@@ -124,6 +203,17 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
             const res = await ep1.get(`/api/v2/getpoconfigds2?colid=${global1.colid}`);
             if (res.data.data) setPoConfig(res.data.data);
         } catch (e) { console.error("Error fetching PO config", e); }
+    };
+
+    const fetchPOPrintConfigs = async () => {
+        try {
+            const res = await ep1.get(`/api/v2/getallpoprintconfigds2?colid=${global1.colid}`);
+            if (res.data.success) {
+                setPoPrintConfigs(res.data.data || []);
+            }
+        } catch (error) {
+            console.error('Error fetching PO Configs', error);
+        }
     };
 
     const fetchApprovalConfig = async () => {
@@ -138,7 +228,7 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
             const cacheBuster = `_t=${new Date().getTime()}`;
             let url;
             // Always use global1.role — never the static 'OE' prop from OEDashboardds2
-            if (currentRole === 'OE' || currentRole === 'PE' || currentRole === 'SPE') {
+            if (currentRole === 'PE' || currentRole === 'SPE') {
                 url = page ? `/api/v2/getAssignedRequisitions2?colid=${global1.colid}&page=${page}&limit=${limit}&user=${global1.user}&${cacheBuster}`
                     : `/api/v2/getAssignedRequisitions2?colid=${global1.colid}&user=${global1.user}&${cacheBuster}`;
             } else {
@@ -193,14 +283,68 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
     const fetchPOs = async (page, limit) => {
         try {
             const cacheBuster = `_t=${new Date().getTime()}`;
-            const url = page
+            const userFilter = currentRole === 'PE' || currentRole === 'SPE' ? global1.user : '';
+            let url = page
                 ? `/api/v2/getallstorepoorderds2?colid=${global1.colid}&page=${page}&limit=${limit}&${cacheBuster}`
                 : `/api/v2/getallstorepoorderds2?colid=${global1.colid}&${cacheBuster}`;
+            url = appendQueryParam(url, 'user', userFilter);
             const response = await ep1.get(url);
             const orders = response.data.data.poOrders || [];
             setPurchaseOrders(orders.map(p => ({ ...p, id: p._id })));
             if (page) setPoRowCount(response.data.total || response.data.count || 0);
         } catch (error) { console.error(error); }
+    };
+
+    const getStoreRequestExportRows = async () => {
+        const cacheBuster = `_t=${new Date().getTime()}`;
+        const url = currentRole === 'PE' || currentRole === 'SPE'
+            ? `/api/v2/getAssignedRequisitions2?colid=${global1.colid}&user=${global1.user}&${cacheBuster}`
+            : `/api/v2/getallstorerequisationds2?colid=${global1.colid}&${cacheBuster}`;
+        const response = await ep1.get(url);
+        let reqs = response.data.data.requisitions || [];
+
+        try {
+            const assignRes = await ep1.get(`/api/v2/getallprassigneds2?colid=${global1.colid}`);
+            const assignments = assignRes.data?.data?.assignments || [];
+            reqs = reqs.map(r => {
+                const assignedInfo = assignments.find(a => a.storereqid === r._id);
+                return {
+                    ...r,
+                    assignedTo: assignedInfo ? assignedInfo.prassignename : (r.reqstatus === 'Assigned' || r.reqstatus === 'PO Created' ? 'Unknown' : 'Not Assigned'),
+                    id: r._id
+                };
+            });
+        } catch (err) {
+            console.error("Error fetching assignments for export", err);
+            reqs = reqs.map(r => ({ ...r, id: r._id }));
+        }
+
+        return reqs;
+    };
+
+    const handleExportStoreRequests = async () => {
+        try {
+            const rows = await getStoreRequestExportRows();
+            writeXlsx(rows, 'Store Requests', 'store_requests_export');
+        } catch (error) {
+            console.error(error);
+            alert('Failed to export store requests');
+        }
+    };
+
+    const handleExportPurchaseOrders = async () => {
+        try {
+            const cacheBuster = `_t=${new Date().getTime()}`;
+            const userFilter = currentRole === 'PE' || currentRole === 'SPE' ? global1.user : '';
+            let url = `/api/v2/getallstorepoorderds2?colid=${global1.colid}&${cacheBuster}`;
+            url = appendQueryParam(url, 'user', userFilter);
+            const response = await ep1.get(url);
+            const rows = (response.data.data.poOrders || []).map(p => ({ ...p, id: p._id }));
+            writeXlsx(rows, 'Purchase Orders', 'purchase_orders_export');
+        } catch (error) {
+            console.error(error);
+            alert('Failed to export purchase orders');
+        }
     };
 
     const fetchDeliveryTypes = async () => {
@@ -301,8 +445,33 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
         setSelectedMasterItem('');
     };
 
-    const handleRemoveItem = (id) => {
+    const handleRemoveItem = async (id) => {
+        const itemToRemove = poItems.find(i => i.id === id);
+        if (!itemToRemove) return;
+
+        if (itemToRemove.isNew === false) {
+            try {
+                await ep1.get(`/api/v2/deletestorepoitemsds2?id=${id}`);
+            } catch (err) {
+                console.error("Failed to delete item from DB", err);
+                return alert(err.response?.data?.message || "Could not delete item from server.");
+            }
+        }
         setPoItems(poItems.filter(i => i.id !== id));
+    };
+
+    const handleDeletePO = async (po) => {
+        if (global1.role !== 'Purchasepu') return;
+        if (!window.confirm(`Are you sure you want to delete PO ${po.poid || po.name || ''}?`)) return;
+
+        try {
+            await ep1.get(`/api/v2/deletestorepoorderds2?id=${po._id}&role=${encodeURIComponent(global1.role)}`);
+            alert('PO deleted successfully');
+            fetchPOs(poPaginationModel.page + 1, poPaginationModel.pageSize);
+        } catch (err) {
+            console.error('Failed to delete PO', err);
+            alert(err.response?.data?.message || 'Failed to delete PO');
+        }
     };
 
     // ─── Add-to-PO Modal Handlers ──────────────────────────────────────────────
@@ -347,7 +516,10 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
 
         // Pre-load all draft POs so we have them ready
         try {
-            const res = await ep1.get(`/api/v2/getallstorepoorderds2?colid=${global1.colid}`);
+            const userFilter = currentRole === 'PE' || currentRole === 'SPE' ? global1.user : '';
+            let url = `/api/v2/getallstorepoorderds2?colid=${global1.colid}`;
+            url = appendQueryParam(url, 'user', userFilter);
+            const res = await ep1.get(url);
             const allPOs = res.data.data.poOrders || [];
             setMatchingDraftPOs(allPOs.filter(p => p.postatus === 'Draft'));
         } catch (e) { console.error(e); }
@@ -755,6 +927,58 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
         }
     };
 
+    const handlePrintSelectedPRs = () => {
+        if (selectedPRs.length === 0) {
+            alert('Please select at least one PR to print.');
+            return;
+        }
+
+        // Group selected PRs by prnumber
+        const grouped = {};
+        selectedPRs.forEach(pr => {
+            const key = pr.prnumber || `NO_PR_${pr._id}`;
+            if (!grouped[key]) grouped[key] = [];
+            grouped[key].push(pr);
+        });
+
+        const printWindow = window.open('', '', 'height=800,width=800');
+        printWindow.document.write('<html><head><title>Print Selected PRs</title>');
+        printWindow.document.write('</head><body><div id="print-root"></div></body></html>');
+        printWindow.document.close();
+
+        const root = createRoot(printWindow.document.getElementById('print-root'));
+        const prGroups = Object.entries(grouped);
+
+        root.render(
+            <>
+                {prGroups.map(([prNumber, items], idx) => {
+                    const savedPRRemarks = items[0]?.prRemarks || items[0]?.remarks || '';
+                    const createdByName = items[0]?.name || 'Unknown';
+
+                    return (
+                        <div key={prNumber} style={idx > 0 ? { pageBreakBefore: 'always' } : {}}>
+                            <PRTemplate2
+                                requestData={{}} // Empty fallback
+                                items={items}
+                                prNumber={prNumber.startsWith('NO_PR_') ? '---' : prNumber}
+                                instituteName={instName}
+                                instituteAddress={instAddress}
+                                institutePhone={instPhone}
+                                createdByName={createdByName}
+                                prRemarks={savedPRRemarks}
+                            />
+                        </div>
+                    );
+                })}
+            </>
+        );
+
+        setTimeout(() => {
+            printWindow.focus();
+            printWindow.print();
+        }, 1000);
+    };
+
     const [assignDialogOpen, setAssignDialogOpen] = useState(false);
     const [selectedReqForAssign, setSelectedReqForAssign] = useState(null);
     const [usersList, setUsersList] = useState([]);
@@ -839,15 +1063,8 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
                     width: 150
                 };
                 if (key.toLowerCase().includes('date')) {
-                    colDef.valueFormatter = (value) => {
-                        if (!value) return 'N/A';
-                        const date = new Date(value);
-                        if (isNaN(date.getTime())) return value;
-                        const d = String(date.getDate()).padStart(2, '0');
-                        const m = String(date.getMonth() + 1).padStart(2, '0');
-                        const y = date.getFullYear();
-                        return `${d}/${m}/${y}`;
-                    };
+                    colDef.valueFormatter = (params) => formatDateValue(params?.value ?? params);
+                    colDef.renderCell = (params) => formatDateValue(params.value);
                 }
                 if (key === 'postatus' || key === 'reqstatus' || key.includes('status') || key === 'approvalStatus') {
                     colDef.renderCell = (params) => (
@@ -946,6 +1163,11 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
                                 <Button variant="contained" color="secondary" size="small" onClick={() => handleViewPO(po)}>
                                     View / Print
                                 </Button>
+                                {global1.role === 'Purchasepu' && (
+                                    <Button variant="outlined" color="error" size="small" onClick={() => handleDeletePO(po)}>
+                                        Delete PO
+                                    </Button>
+                                )}
 
                                 {/* Draft Controls */}
                                 {(status === 'Draft' || status === 'Pending') && (isPE || isManager) && (
@@ -1071,7 +1293,7 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
                 if (!raw) return 'N/A';
                 const d = new Date(raw);
                 if (isNaN(d.getTime())) return String(raw);
-                return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+                return d.toLocaleString('en-GB');
             }
         },
         {
@@ -1090,6 +1312,9 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
                         <Typography variant="caption" color="textSecondary">{infoText}</Typography>
                         <Box display="flex" gap={0.5} flexWrap="wrap">
                             <Button variant="contained" color="secondary" size="small" onClick={() => handleViewPO(po)}>View / Print</Button>
+                            {global1.role === 'Purchasepu' && (
+                                <Button variant="outlined" color="error" size="small" onClick={() => handleDeletePO(po)}>Delete PO</Button>
+                            )}
                             {(status === 'Draft' || status === 'Pending') && (isPE || isManager) && (
                                 <>
                                     <Button variant="contained" color="primary" size="small" onClick={() => handleEditPO(po)}>Edit Draft</Button>
@@ -1128,26 +1353,47 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
         <Box p={3} sx={{ height: '85vh', width: '100%' }}>
             <Typography variant="h4" gutterBottom>Purchase Cell Dashboard</Typography>
             <Tabs value={tabValue} onChange={(e, v) => setTabValue(v)} sx={{ mb: 3 }}>
-                <Tab label="Store Requests" />
-                <Tab label={isEditMode ? "Edit PO" : "Create PO"} />
-                <Tab label="Manage POs" />
-                {(global1.role === 'Purchase' || global1.role === 'Admin' || global1.role === 'Purchasepu') && <Tab label="Imprest Approval" />}
+                <Tab value={0} label="Store Requests" />
+                {currentRole !== 'OE' && <Tab value={1} label={isEditMode ? "Edit PO" : "Create PO"} />}
+                <Tab value={2} label="Manage POs" />
+                {(global1.role === 'Purchase' || global1.role === 'Admin' || global1.role === 'Purchasepu') && <Tab value={3} label="Imprest Approval" />}
             </Tabs>
 
             {tabValue === 0 && (
-                <Paper sx={{ height: 600, width: '100%' }}>
-                    <DataGrid
-                        rows={storeRequests}
-                        columns={storeReqColumns}
-                        pageSizeOptions={[10, 25, 50]}
-                        paginationModel={prPaginationModel}
-                        onPaginationModelChange={setPrPaginationModel}
-                        paginationMode="server"
-                        rowCount={prRowCount}
-                        loading={loading}
-                        disableSelectionOnClick
-                    />
-                </Paper>
+                <Box>
+                    <Box sx={{ mb: 2, display: 'flex', gap: 2 }}>
+                        <Button
+                            variant="contained"
+                            color="secondary"
+                            disabled={selectedPRs.length === 0}
+                            onClick={handlePrintSelectedPRs}
+                        >
+                            🖨️ Print Selected ({selectedPRs.length})
+                        </Button>
+                        <Button variant="outlined" startIcon={<FileDownloadIcon />} onClick={handleExportStoreRequests}>
+                            Export
+                        </Button>
+                    </Box>
+                    <Paper sx={{ height: 600, width: '100%' }}>
+                        <DataGrid
+                            rows={storeRequests}
+                            columns={storeReqColumns}
+                            pageSizeOptions={[10, 25, 50]}
+                            paginationModel={prPaginationModel}
+                            onPaginationModelChange={setPrPaginationModel}
+                            paginationMode="server"
+                            rowCount={prRowCount}
+                            loading={loading}
+                            disableSelectionOnClick
+                            checkboxSelection
+                            onRowSelectionModelChange={(newSelection) => {
+                                const selectedData = newSelection.map(id => storeRequests.find(row => row.id === id)).filter(Boolean);
+                                setSelectedPRs(selectedData);
+                            }}
+                            rowSelectionModel={selectedPRs.map(pr => pr.id)}
+                        />
+                    </Paper>
+                </Box>
             )}
 
             {tabValue === 1 && (
@@ -1343,19 +1589,26 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
             )}
 
             {tabValue === 2 && (
-                <Paper sx={{ height: 600, width: '100%' }}>
-                    <DataGrid
-                        rows={purchaseOrders}
-                        columns={poColumns}
-                        pageSizeOptions={[10, 25, 50]}
-                        paginationModel={poPaginationModel}
-                        onPaginationModelChange={setPoPaginationModel}
-                        paginationMode="server"
-                        rowCount={poRowCount}
-                        loading={loading}
-                        disableSelectionOnClick
-                    />
-                </Paper>
+                <Box>
+                    <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
+                        <Button variant="outlined" startIcon={<FileDownloadIcon />} onClick={handleExportPurchaseOrders}>
+                            Export
+                        </Button>
+                    </Box>
+                    <Paper sx={{ height: 600, width: '100%' }}>
+                        <DataGrid
+                            rows={purchaseOrders}
+                            columns={poColumns}
+                            pageSizeOptions={[10, 25, 50]}
+                            paginationModel={poPaginationModel}
+                            onPaginationModelChange={setPoPaginationModel}
+                            paginationMode="server"
+                            rowCount={poRowCount}
+                            loading={loading}
+                            disableSelectionOnClick
+                        />
+                    </Paper>
+                </Box>
             )}
 
             {tabValue === 3 && (
@@ -1371,9 +1624,36 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
                     </Box>
                 </DialogTitle>
                 <DialogContent>
-                    <Box sx={{ mb: 2, p: 2, border: '1px dashed grey', borderRadius: 1 }}>
+    <Box sx={{ mb: 2, p: 2, border: '1px dashed grey', borderRadius: 1 }}>
                         <Typography variant="subtitle2" gutterBottom>Customize Institution Details (for this print)</Typography>
                         <Grid container spacing={2}>
+                            <Grid item xs={12}>
+                                <FormControl fullWidth size="small">
+                                    <InputLabel>Select Print Configuration (Optional)</InputLabel>
+                                    <Select
+                                        label="Select Print Configuration (Optional)"
+                                        value={selectedPoConfigId}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setSelectedPoConfigId(val);
+                                            if (val) {
+                                                const cfg = poPrintConfigs.find(c => c._id === val);
+                                                if (cfg) {
+                                                    setInstName(cfg.institutionname || '');
+                                                    setInstAddress(cfg.address || '');
+                                                    setInstPhone(cfg.phone || '');
+                                                    setInstShortName(cfg.shortname || '');
+                                                }
+                                            }
+                                        }}
+                                    >
+                                        <MenuItem value=""><em>None (Use defaults or edit manually)</em></MenuItem>
+                                        {poPrintConfigs.map(c => (
+                                            <MenuItem key={c._id} value={c._id}>{c.configname || c.institutionname}</MenuItem>
+                                        ))}
+                                    </Select>
+                                </FormControl>
+                            </Grid>
                             <Grid item xs={12} md={6}>
                                 <TextField fullWidth label="Institution Name" size="small" value={instName} onChange={(e) => setInstName(e.target.value)} />
                             </Grid>
@@ -1386,6 +1666,7 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
                             <Grid item xs={6} md={3}>
                                 <TextField fullWidth label="Short Name (for Footer)" size="small" value={instShortName} onChange={(e) => setInstShortName(e.target.value)} />
                             </Grid>
+                            <Grid item xs={4} sm={6}><TextField fullWidth label="Global Make" value={globalMake} onChange={(e) => setGlobalMake(e.target.value)} size="small" helperText="Overrides item make in print" /></Grid>
                             <Grid item xs={12}>
                                 <FormControlLabel
                                     control={<Switch checked={isAmendment} onChange={(e) => setIsAmendment(e.target.checked)} />}
@@ -1394,18 +1675,21 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
                             </Grid>
                         </Grid>
                     </Box>
-                    <POInvoiceTemplate2
-                        poData={viewPOData}
-                        poItems={viewPOItems}
-                        vendorData={viewVendorData}
-                        instName={instName}
-                        instAddress={instAddress}
-                        instPhone={instPhone}
-                        instShortName={instShortName}
-                        isAmendment={isAmendment}
-                        notes={poConfig.notes}
-                        terms={poConfig.terms}
-                    />
+                    <Box id="printable-po-area">
+                        <POInvoiceTemplate2
+                            poData={viewPOData}
+                            poItems={viewPOItems}
+                            vendorData={viewVendorData}
+                            instName={instName}
+                            instAddress={instAddress}
+                            instPhone={instPhone}
+                            instShortName={instShortName}
+                            globalMake={globalMake}
+                            isAmendment={isAmendment}
+                            notes={poConfig.notes}
+                            terms={poConfig.terms}
+                        />
+                    </Box>
                 </DialogContent>
             </Dialog>
 
@@ -1595,3 +1879,4 @@ const PurchaseOrderDashboardNewds2 = ({ role }) => {
 };
 
 export default PurchaseOrderDashboardNewds2;
+

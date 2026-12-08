@@ -5,12 +5,12 @@ import {
 } from "@mui/material";
 import { DataGrid } from "@mui/x-data-grid";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer, Cell, LabelList } from "recharts";
-import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import autoTable from "jspdf-autotable";
 import global1 from "./global1.js";
+import { addPdfReportHeader, createReportWorkbook, writeReportWorkbook } from "../utils/crmReportExport.js";
 import WarningIcon from '@mui/icons-material/Warning';
 import DownloadIcon from '@mui/icons-material/Download';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
@@ -25,6 +25,10 @@ const CrmdsOverdueLeadsPage = () => {
     const chartRef = useRef();
 
     const colid = global1.colid;
+    const reportFilters = {
+        "Counsellor": counselor === "ALL" ? "All Counsellors" : counselor,
+        "Date Range": "Overdue as of export date"
+    };
 
     useEffect(() => {
         loadCounsellors();
@@ -82,19 +86,25 @@ const CrmdsOverdueLeadsPage = () => {
 
     const exportExcel = () => {
         if (data.length === 0) return alert("No data to export");
-        const exportData = data.map(d => ({
-            "Lead Name": d.name,
-            "Phone": d.phone,
-            "Email": d.email,
-            "Counselor": d.assignedto,
-            "Pipeline Stage": d.pipeline_stage,
-            "Missed Date": d.next_followup_date ? new Date(d.next_followup_date).toLocaleDateString() : "Never",
-            "Comments": d.fcomments || ""
-        }));
-        const worksheet = XLSX.utils.json_to_sheet(exportData);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "Overdue_Leads");
-        const buffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+        const headers = ["Lead Name", "Phone", "Email", "Counsellor", "Pipeline Stage", "Missed Date", "Comments"];
+        const rows = data.map(d => [
+            d.name || "",
+            d.phone || "",
+            d.email || "",
+            d.assignedto || "",
+            d.pipeline_stage || "",
+            d.next_followup_date ? new Date(d.next_followup_date).toLocaleDateString("en-IN") : "Never",
+            d.fcomments || ""
+        ]);
+        const workbook = createReportWorkbook({
+            title: "Overdue Leads Report",
+            sheetName: "Overdue Leads",
+            filters: reportFilters,
+            headers,
+            rows,
+            totalRow: [`Total Overdue Leads: ${data.length}`, "", "", "", "", "", ""]
+        });
+        const buffer = writeReportWorkbook(workbook);
         saveAs(new Blob([buffer], { type: "application/octet-stream" }), "Overdue_Leads_Report.xlsx");
     };
 
@@ -102,15 +112,9 @@ const CrmdsOverdueLeadsPage = () => {
         if (data.length === 0) return alert("No data to export");
         const pdf = new jsPDF('p', 'mm', 'a4');
 
-        pdf.setFontSize(22);
-        pdf.setTextColor(153, 27, 27);
-        pdf.text("Overdue Leads Report", 14, 20);
-        pdf.setFontSize(11);
-        pdf.setTextColor(100, 116, 139);
-        pdf.text(`Generated on: ${new Date().toLocaleString()}`, 14, 28);
-        pdf.text(`Total Overdue Leads: ${data.length}`, 14, 34);
-
-        let currentY = 40;
+        let currentY = addPdfReportHeader(pdf, "Overdue Leads Report", reportFilters, [153, 27, 27]);
+        pdf.text(`Total Overdue Leads: ${data.length}`, 14, currentY);
+        currentY += 6;
 
         // Chart
         if (chartRef.current) {
@@ -130,8 +134,10 @@ const CrmdsOverdueLeadsPage = () => {
                 startY: currentY + 6,
                 head: [["Counselor", "Overdue Leads"]],
                 body: chartData.map(r => [r.name, r.count]),
+                foot: [["Total", data.length]],
                 styles: { fontSize: 10, cellPadding: 3 },
                 headStyles: { fillColor: [153, 27, 27], textColor: 255 },
+                footStyles: { fillColor: [153, 27, 27], textColor: 255, fontStyle: "bold" },
                 alternateRowStyles: { fillColor: [255, 245, 245] },
                 margin: { left: 14, right: 14 }
             });
@@ -151,8 +157,10 @@ const CrmdsOverdueLeadsPage = () => {
                 d.pipeline_stage || "",
                 d.next_followup_date ? new Date(d.next_followup_date).toLocaleDateString('en-IN') : "Never"
             ]),
+            foot: [[`Total Overdue Leads: ${data.length}`, "", "", "", ""]],
             styles: { fontSize: 8, cellPadding: 2 },
             headStyles: { fillColor: [153, 27, 27], textColor: 255 },
+            footStyles: { fillColor: [153, 27, 27], textColor: 255, fontStyle: "bold" },
             alternateRowStyles: { fillColor: [255, 245, 245] },
             margin: { left: 14, right: 14 }
         });

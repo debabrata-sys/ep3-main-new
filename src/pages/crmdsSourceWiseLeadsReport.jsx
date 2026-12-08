@@ -2,13 +2,14 @@ import React, { useState, useEffect } from "react";
 import { Box, Typography, Button, MenuItem, TextField, Paper, Grid } from "@mui/material";
 import { DataGrid } from "@mui/x-data-grid";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer } from "recharts";
-import * as XLSX from "xlsx";
+import { saveAs } from "file-saver";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import html2canvas from "html2canvas";
 
 import ep1 from "../api/ep1.js";
 import global1 from "./global1.js";
+import { addPdfReportHeader, createReportWorkbook, formatReportDateRange, writeReportWorkbook } from "../utils/crmReportExport.js";
 
 const CrmdsSourceWiseLeadsReport = () => {
 
@@ -23,6 +24,10 @@ const CrmdsSourceWiseLeadsReport = () => {
 
     const colid = global1.colid;
     const chartRef = React.useRef(null);
+    const reportFilters = {
+        "Date Range": formatReportDateRange(startDate, endDate),
+        "Counsellor": counsellor === "ALL" ? "All Counsellors" : counsellor
+    };
 
     const loadCounsellors = async () => {
 
@@ -47,25 +52,25 @@ const CrmdsSourceWiseLeadsReport = () => {
 
     const exportToExcel = () => {
         if (leads.length === 0) return alert("No data to export");
-        const exportData = leads.map(l => ({
-            Name: l.name,
-            Phone: l.phone,
-            Email: l.email,
-            Source: l.source,
-            Counsellor: l.assignedto
-        }));
-        const ws = XLSX.utils.json_to_sheet(exportData);
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, "Source Wise Leads");
-        XLSX.writeFile(wb, "Source_Wise_Leads_Report.xlsx");
+        const headers = ["Name", "Phone", "Email", "Source", "Counsellor"];
+        const rows = leads.map(l => [l.name || "", l.phone || "", l.email || "", l.source || "", l.assignedto || ""]);
+        const workbook = createReportWorkbook({
+            title: "Source Wise Leads Report",
+            sheetName: "Source Wise Leads",
+            filters: reportFilters,
+            headers,
+            rows,
+            totalRow: [`Total Leads: ${leads.length}`, "", "", "", ""]
+        });
+        saveAs(new Blob([writeReportWorkbook(workbook)], { type: "application/octet-stream" }), "Source_Wise_Leads_Report.xlsx");
     };
 
     const exportToPDF = async () => {
         if (leads.length === 0) return alert("No data to export");
         const doc = new jsPDF();
-        doc.text("Source Wise Leads Report", 14, 15);
-
-        let currentY = 20;
+        let currentY = addPdfReportHeader(doc, "Source Wise Leads Report", reportFilters, [76, 175, 80]);
+        doc.text(`Total Leads: ${leads.length}`, 14, currentY);
+        currentY += 6;
 
         // Capture Chart if exists
         if (chartRef.current) {
@@ -96,7 +101,9 @@ const CrmdsSourceWiseLeadsReport = () => {
         autoTable(doc, {
             head: [tableColumn],
             body: tableRows,
-            startY: currentY
+            foot: [[`Total Leads: ${leads.length}`, "", "", "", ""]],
+            startY: currentY,
+            footStyles: { fillColor: [76, 175, 80], textColor: 255, fontStyle: "bold" }
         });
         doc.save("Source_Wise_Leads_Report.pdf");
     };

@@ -13,9 +13,12 @@ import {
     DialogActions,
     TextField,
     Grid,
-    FormControl, InputLabel, Select, MenuItem, Autocomplete, // Added
-    CircularProgress, Backdrop
+    FormControl, InputLabel, Select, MenuItem, Autocomplete,
+    CircularProgress, Backdrop,
+    Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton
 } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
+import DeleteIcon from '@mui/icons-material/Delete';
 import DownloadIcon from '@mui/icons-material/Download';
 import UploadIcon from '@mui/icons-material/Upload';
 import { DataGrid } from '@mui/x-data-grid';
@@ -25,6 +28,8 @@ import global1 from './global1';
 import PRTemplate2 from './PRTemplate2';
 import GRNTemplate2 from './GRNTemplate2';
 import GatePassTemplate2 from './GatePassTemplate2';
+import POInvoiceTemplate2 from './POInvoiceTemplate2';
+import FacultyRequisitionPrintTemplate from './FacultyRequisitionPrintTemplate';
 import { createRoot } from 'react-dom/client';
 import * as XLSX from 'xlsx';
 
@@ -65,6 +70,7 @@ const StoreManagerDashboardds2 = () => {
         prshort: 'PU'
     });
     const [configId, setConfigId] = useState(null);
+    const [selectedStoreForConfig, setSelectedStoreForConfig] = useState('global');
 
 
     // Create PR Tab State
@@ -74,7 +80,10 @@ const StoreManagerDashboardds2 = () => {
     const [createPrType, setCreatePrType] = useState('');
     const [createPrItem, setCreatePrItem] = useState(null);
     const [createPrQty, setCreatePrQty] = useState('');
+    const [createPrRemarks, setCreatePrRemarks] = useState('');
     const [createPrUnit, setCreatePrUnit] = useState('');
+    const [createPrMake, setCreatePrMake] = useState('');
+    const [prRemarks, setPrRemarks] = useState('');
     const [apiCategories, setApiCategories] = useState([]);
     const [apiTypes, setApiTypes] = useState([]);
     const [apiUnits, setApiUnits] = useState([]);
@@ -108,7 +117,7 @@ const StoreManagerDashboardds2 = () => {
     const [masterItems, setMasterItems] = useState([]);
     const [masterFormOpen, setMasterFormOpen] = useState(false);
     const [masterCurrentItem, setMasterCurrentItem] = useState({});
-    const [masterContext, setMasterContext] = useState('item'); 
+    const [masterContext, setMasterContext] = useState('item');
     const [masterFormMode, setMasterFormMode] = useState('create');
     const [masterSearchQuery, setMasterSearchQuery] = useState('');
 
@@ -126,9 +135,7 @@ const StoreManagerDashboardds2 = () => {
     const [gpContactNo, setGPContactNo] = useState('');
     const [gpDcInvoiceNo, setGPDcInvoiceNo] = useState('');
     const [gpRemarks, setGPRemarks] = useState('');
-    const [localPoBudgetHead, setLocalPoBudgetHead] = useState('');
     const [localPoApproxAmount, setLocalPoApproxAmount] = useState('');
-    const [storeApprovalThreshold, setStoreApprovalThreshold] = useState(5000);
     const [selectedStoreForLocalPurchase, setSelectedStoreForLocalPurchase] = useState(null); // Added
 
     // Update Actual PO State
@@ -143,12 +150,23 @@ const StoreManagerDashboardds2 = () => {
     const [localOrderType, setLocalOrderType] = useState('LPO'); // LPO, Cash Memo, Imprest
     const [completedLocalGRNs, setCompletedLocalGRNs] = useState([]);
     const [userDepartments, setUserDepartments] = useState([]);
-    const [selectedDeptId, setSelectedDeptId] = useState('');
+    const [selectedStoreIdForPR, setSelectedStoreIdForPR] = useState('');
     const [statusFilter, setStatusFilter] = useState('All');
 
-    // Budget State for PR Creation
-    const [availableBudgetInfo, setAvailableBudgetInfo] = useState(null);
-    const [isBudgetLoading, setIsBudgetLoading] = useState(false);
+    // PR History Edit State
+    const [openEditHistoryModal, setOpenEditHistoryModal] = useState(false);
+    const [editHistoryItem, setEditHistoryItem] = useState(null);
+
+    // PR History Print Selection State
+    const [selectedPRForPrint, setSelectedPRForPrint] = useState('');
+
+    // Edit PR (redirect to Create PR tab with existing PR number)
+    const [editPRNumber, setEditPRNumber] = useState('');
+    const [existingPRItems, setExistingPRItems] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [selectedRequests, setSelectedRequests] = useState([]);
+
+
 
     // Vendor Data State
     const [vendors, setVendors] = useState([]);
@@ -190,55 +208,14 @@ const StoreManagerDashboardds2 = () => {
         }
     };
 
-    const fetchDepartments = async () => {
-        try {
-            const response = await ep1.post('/api/v2/getdepartmentindentds', { colid: global1.colid });
-            if (response.data.success) {
-                // For Store Hub, we show all departments (or maybe filter? usually store sees all)
-                // However, following the pattern of creator filtering if needed:
-                // Let's show all for now, as store managers usually manage for all depts.
-                setUserDepartments(response.data.data || []);
-            }
-        } catch (error) {
-            console.error('Error fetching departments:', error);
-        }
-    };
-
-    // Budget Fetch Logic for PR
-    useEffect(() => {
-        const fetchPRBudget = async () => {
-            if (!createPrItem || !selectedDeptId) {
-                setAvailableBudgetInfo(null);
-                return;
-            }
-            setIsBudgetLoading(true);
-            try {
-                const category = createPrItem.category || createPrCategory;
-                const deptObj = userDepartments.find(d => d._id === selectedDeptId);
-                const department = deptObj?.departmentname;
-
-                if (category && department) {
-                    const res = await ep1.get(`/api/v2/getavailbudgetbycategoryds?colid=${global1.colid}&category=${encodeURIComponent(category)}&department=${encodeURIComponent(department)}`);
-                    setAvailableBudgetInfo(res.data.data.availableAmount);
-                } else {
-                    setAvailableBudgetInfo('N/A');
-                }
-            } catch (error) {
-                console.error("Budget fetch error:", error);
-                setAvailableBudgetInfo('Error');
-            } finally {
-                setIsBudgetLoading(false);
-            }
-        };
-        if (tabValue === 2) fetchPRBudget();
-    }, [createPrItem, selectedDeptId, tabValue, createPrCategory, userDepartments]);
 
     const handleAddToCart = () => {
-        if (!createPrItem || !createPrQty || !selectedDeptId) {
-            alert("Please select Department, Item and Quantity");
+        if (!createPrItem || !createPrQty || !selectedStoreIdForPR) {
+            alert("Please select Store, Item and Quantity");
             return;
         }
-        const deptObj = userDepartments.find(d => d._id === selectedDeptId);
+
+        const selectedStoreObj = stores.find(s => s._id === selectedStoreIdForPR);
 
         const newItem = {
             itemid: createPrItem._id,
@@ -246,39 +223,61 @@ const StoreManagerDashboardds2 = () => {
             itemname: createPrItem.itemname,
             quantity: createPrQty,
             unit: createPrUnit,
+            remarks: createPrRemarks,
+            make: createPrMake,
             category: createPrCategory || createPrItem.category || '',
-            departmentname: deptObj?.departmentname || '',
-            storeid: createPrItem.storeid || stores[0]?._id, // Default to first store if not linked? Or logic needs refinement.
-            storename: stores.find(s => s._id === (createPrItem.storeid || stores[0]?._id))?.storename || 'General Store'
+            departmentname: '',
+            storeid: selectedStoreObj?._id || '',
+            storename: selectedStoreObj?.storename || ''
         };
         setCart([...cart, newItem]);
         setCreatePrItem(null);
         setCreatePrQty('');
+        setCreatePrRemarks('');
         setCreatePrUnit('');
+        setCreatePrMake('');
     };
-
     const handleGeneratePR = async () => {
-        // Generate sequential PR Number: {prefix}{YYYY}{MM}{seq}
-        const date = new Date();
-        const yyyy = date.getFullYear();
-        const mm = String(date.getMonth() + 1).padStart(2, '0');
-        const prefix = prConfigData.prshort || 'PU';
-        const baseCode = `${prefix}-${yyyy}${mm}`;
-        // Fetch existing PRs to determine next sequence
-        let seq = 1;
-        try {
-            const res = await ep1.get(`/api/v2/getallstorerequisationds2?colid=${global1.colid}`);
-            const allReqs = res.data.data.requisitions || [];
-            const matching = allReqs.filter(r => r.prnumber && r.prnumber.startsWith(baseCode));
-            if (matching.length > 0) {
-                const maxSeq = Math.max(...matching.map(r => {
-                    const parts = r.prnumber.split('-');
-                    return parseInt(parts[parts.length - 1], 10) || 0;
-                }));
-                seq = maxSeq + 1;
+        let prNum = editPRNumber; // Use existing PR number if editing
+
+        if (!prNum) {
+            // Fetch store specific config to get the correct prshort prefix
+            let storePrShort = 'PU';
+            if (cart.length > 0 && cart[0].storeid) {
+                try {
+                    const res = await ep1.get(`/api/v2/getprconfigds2?colid=${global1.colid}&storeid=${cart[0].storeid}`);
+                    if (res.data.data && res.data.data.prshort) {
+                        storePrShort = res.data.data.prshort;
+                    } else if (prConfigData.prshort) {
+                        storePrShort = prConfigData.prshort;
+                    }
+                } catch (e) {
+                    console.error("Error fetching store PR config for prefix", e);
+                }
             }
-        } catch (e) { console.error('Error fetching PRs for sequence:', e); }
-        const prNum = `${baseCode}-${String(seq).padStart(3, '0')}`;
+
+            // Generate sequential PR Number: {prefix}{YYYY}{MM}{seq}
+            const date = new Date();
+            const yyyy = date.getFullYear();
+            const mm = String(date.getMonth() + 1).padStart(2, '0');
+            const prefix = storePrShort;
+            const baseCode = `${prefix}-${yyyy}${mm}`;
+            // Fetch existing PRs to determine next sequence
+            let seq = 1;
+            try {
+                const res = await ep1.get(`/api/v2/getallstorerequisationds2?colid=${global1.colid}`);
+                const allReqs = res.data.data.requisitions || [];
+                const matching = allReqs.filter(r => r.prnumber && r.prnumber.startsWith(baseCode));
+                if (matching.length > 0) {
+                    const maxSeq = Math.max(...matching.map(r => {
+                        const parts = r.prnumber.split('-');
+                        return parseInt(parts[parts.length - 1], 10) || 0;
+                    }));
+                    seq = maxSeq + 1;
+                }
+            } catch (e) { console.error('Error fetching PRs for sequence:', e); }
+            prNum = `${baseCode}-${String(seq).padStart(3, '0')}`;
+        }
 
         try {
             // Loop and Save
@@ -292,28 +291,30 @@ const StoreManagerDashboardds2 = () => {
                     store: item.storename,
                     quantity: Number(item.quantity),
                     reqdate: new Date(),
-                    reqstatus: 'Purchase Requested', // Directly set status
+                    reqstatus: 'Purchase Requested',
                     colid: global1.colid,
                     user: global1.user,
-                    prnumber: prNum, // Save generated PR Number
+                    prnumber: prNum,
                     category: item.category,
-                    departmentname: item.departmentname
+                    departmentname: item.departmentname,
+                    remarks: item.remarks,
+                    make: item.make || '',
+                    unit: item.unit || '',
+                    prRemarks: prRemarks || ''
                 });
             }
 
-            alert(`PR Generated Successfully! PR Number: ${prNum}`);
+            const actionLabel = editPRNumber ? 'Items Added to Existing PR' : 'PR Generated Successfully';
+            alert(`${actionLabel}! PR Number: ${prNum}`);
 
-            // Set Print Data
-            setPrintConfig({ prNumber: prNum }); // Only track prNumber here
-            setRequestToPrint(null); // Clear single request
-            // We need to pass the CART items to the print dialog
-            // We can reuse requestToPrint but it expects a single object usually. 
-            // Better to add a 'printItems' state or pass cart directly if we open dialog immediately.
-            setOpenPrintDialog(true);
+            // Clear cart and edit state
+            setCart([]);
+            setEditPRNumber('');
+            setExistingPRItems([]);
+            setPrRemarks('');
 
-            // Clear Cart (maybe after print confirm? but let's clear now to avoid duplicates)
-            // setCart([]); // Keep cart until print confirmed? Or clear and save in a 'lastGeneratedPR' state?
-            // Let's keep cart for the print dialog to read, then clear.
+            // Print the PR
+            handleReprint(prNum);
 
         } catch (error) {
             console.error("Error generating PR:", error);
@@ -321,22 +322,42 @@ const StoreManagerDashboardds2 = () => {
         }
     };
 
-    const fetchPRConfig = async () => {
+    const fetchPRConfig = async (storeId = selectedStoreForConfig) => {
         try {
-            const response = await ep1.get(`/api/v2/getprconfigds2?colid=${global1.colid}`);
+            const url = (storeId && storeId !== 'global')
+                ? `/api/v2/getprconfigds2?colid=${global1.colid}&storeid=${storeId}`
+                : `/api/v2/getprconfigds2?colid=${global1.colid}`;
+            const response = await ep1.get(url);
             if (response.data.data) {
                 const data = response.data.data;
+                if (storeId && storeId !== 'global' && data.storeid !== storeId) {
+                    setConfigId(null);
+                } else {
+                    setConfigId(data._id);
+                }
                 setPrConfigData({
                     institutionname: data.institutionname || "People's Group",
                     address: data.address || "Karond Bhanpur By Pass Road, Bhopal-462037",
                     phone: data.phone || "+91-0755-4005013",
                     prshort: data.prshort || 'PU'
                 });
-                setConfigId(data._id);
+            } else {
+                setConfigId(null);
+                setPrConfigData({
+                    institutionname: "People's Group",
+                    address: "Karond Bhanpur By Pass Road, Bhopal-462037",
+                    phone: "+91-0755-4005013",
+                    prshort: 'PU'
+                });
             }
         } catch (error) {
             console.error('Error fetching PR Config:', error);
         }
+    };
+
+    const handleStoreConfigChange = (storeId) => {
+        setSelectedStoreForConfig(storeId);
+        fetchPRConfig(storeId);
     };
 
     const handleSaveConfig = async () => {
@@ -347,6 +368,11 @@ const StoreManagerDashboardds2 = () => {
                 user: global1.user,
                 name: global1.name
             };
+            if (selectedStoreForConfig !== 'global') {
+                payload.storeid = selectedStoreForConfig;
+                const storeObj = stores.find(s => s._id === selectedStoreForConfig);
+                if (storeObj) payload.storename = storeObj.storename;
+            }
 
             if (configId) {
                 await ep1.post(`/api/v2/updateprconfigds2?id=${configId}`, payload);
@@ -384,7 +410,6 @@ const StoreManagerDashboardds2 = () => {
         } else if (tabValue === 2) {
             fetchStores();
             fetchAllItems();
-            fetchDepartments();
         } else if (tabValue === 3) {
             fetchHistory();
         } else if (tabValue === 4) {
@@ -393,6 +418,8 @@ const StoreManagerDashboardds2 = () => {
             fetchAllItems();
             fetchLocalPurchaseHistory();
             fetchCompletedLocalGRNs();
+        } else if (tabValue === 5) {
+            fetchStores();
         } else if (tabValue === 7) {
             fetchVendorsList();
         } else if (tabValue === 8) {
@@ -405,8 +432,6 @@ const StoreManagerDashboardds2 = () => {
         fetchPRConfig();
     }, [tabValue, statusFilter]);
 
-    // Local Purchase State
-    const [myCashBalance, setMyCashBalance] = useState(0);
     const [localPoAmount, setLocalPoAmount] = useState('');
     const [localPoVendor, setLocalPoVendor] = useState('');
     const [localPoCategory, setLocalPoCategory] = useState('');
@@ -414,6 +439,15 @@ const StoreManagerDashboardds2 = () => {
     const [localPoItem, setLocalPoItem] = useState(null);
     const [localPoUnit, setLocalPoUnit] = useState('');
     const [localPoQty, setLocalPoQty] = useState('');
+    const [localPoRemarks, setLocalPoRemarks] = useState('');
+    const [localPoMake, setLocalPoMake] = useState('');
+    const [localCart, setLocalCart] = useState([]);
+
+    // Printing States
+    const [isLocalPrintModalOpen, setIsLocalPrintModalOpen] = useState(false);
+    const [printPoData, setPrintPoData] = useState(null);
+    const [printPoItems, setPrintPoItems] = useState([]);
+    const [printVendorData, setPrintVendorData] = useState(null);
 
     const fetchLocalPurchaseHistory = async () => {
         try {
@@ -525,12 +559,12 @@ const StoreManagerDashboardds2 = () => {
             const mapRes = await ep1.get(`/api/v2/getallstoreuserds2?colid=${global1.colid}`);
             const mappings = mapRes.data.data.storeUsers || [];
             const userMappings = mappings.filter(m => m.user === global1.user || m.userid === global1.user);
-            
+
             if (userMappings.length > 0) {
                 // If there's a current selection, keep it, otherwise default to first
                 const currentId = selectedStoreForLocalPurchase?._id || userMappings[0].storeid;
                 fetchCashBalanceAndBudgets(currentId);
-                
+
                 // Track correct store object for selection
                 const storeMatch = userMappings.find(m => m.storeid === currentId);
                 if (storeMatch) {
@@ -547,109 +581,224 @@ const StoreManagerDashboardds2 = () => {
         try {
             const res = await ep1.get(`/api/v2/getstorecashaccounts2?colid=${global1.colid}&storeid=${storeid}`);
             const account = res.data.data && res.data.data.length > 0 ? res.data.data[0] : null;
-            setMyCashBalance(account ? account.balance : 0);
-            if (account && account.approvalThreshold !== undefined) {
-                setStoreApprovalThreshold(account.approvalThreshold);
-            }
-
-            const budgetRes = await ep1.get(`/api/v2/getstorebudgets2?colid=${global1.colid}&storeid=${storeid}`);
-            setBudgetHeads(budgetRes.data.data || []);
+            // Removed approval threshold logic
         } catch (e) {
             console.error("error fetching cash balance/budgets", e);
         }
     };
 
+    const handleAddToLocalCart = () => {
+        if (!localPoItem || !localPoQty || !localPoApproxAmount) {
+            alert('Please select item, quantity and enter approximate amount');
+            return;
+        }
+
+        const newItem = {
+            id: Date.now(),
+            item: localPoItem,
+            itemName: localPoItem.itemname,
+            itemId: localPoItem._id,
+            itemCode: localPoItem.itemcode,
+            qty: Number(localPoQty),
+            unit: localPoUnit,
+            approxAmount: Number(localPoApproxAmount),
+            category: localPoItem.category || localPoItem.itemtype || '-',
+            make: localPoMake,
+            orderType: localOrderType
+        };
+
+        setLocalCart([...localCart, newItem]);
+        // Reset item fields
+        setLocalPoItem(null);
+        setLocalPoQty('');
+        setLocalPoApproxAmount('');
+        setLocalPoMake('');
+    };
+
+    const handleRemoveFromLocalCart = (id) => {
+        setLocalCart(localCart.filter(item => item.id !== id));
+    };
+
     const handleLocalPurchase = async () => {
-        if (!localPoApproxAmount || !localPoVendor || !localPoItem || !localPoQty || !localPoUnit || !localPoBudgetHead) return alert("Fill all fields including Budget Head & Amount");
-        if (!selectedStoreForLocalPurchase) return alert("Select a store first.");
+        if (localCart.length === 0) {
+            alert('Cart is empty. Please add items first.');
+            return;
+        }
+        if (!localPoVendor) {
+            alert('Please enter Vendor / Shop Name');
+            return;
+        }
+        if (!selectedStoreForLocalPurchase) {
+            alert('Please select a store');
+            return;
+        }
 
-        const approxAmt = Number(localPoApproxAmount);
-        const requiresApproval = approxAmt > storeApprovalThreshold;
-        if (!requiresApproval && approxAmt > myCashBalance) return alert("Insufficient Cash Balance for Auto-Approval");
-
+        setLoading(true);
         try {
-            // Generate Sequential LPO
+            // Generate PU Number once for the whole batch
             const date = new Date();
             const yyyy = date.getFullYear();
             const mm = String(date.getMonth() + 1).padStart(2, '0');
             const uniq = String(Date.now()).slice(-4);
             const lpoNum = `PU-${yyyy}${mm}${uniq}`;
 
+            const totalPoAmount = localCart.reduce((acc, curr) => acc + curr.approxAmount, 0);
+
+            // 1. Create the PO Order
             const poPayload = {
                 name: `${localOrderType}-${lpoNum}`,
                 vendorname: localPoVendor,
                 vendor: localPoVendor,
                 year: yyyy.toString(),
                 poid: lpoNum,
-                postatus: requiresApproval ? 'Pending Approval' : 'Auto Approved',
+                postatus: 'Approved',
                 poType: 'Local',
                 localOrderType: localOrderType,
                 deliveryType: 'Direct Local',
                 colid: global1.colid,
                 user: global1.user,
-                price: approxAmt,
-                netprice: approxAmt,
+                price: totalPoAmount,
+                netprice: totalPoAmount,
                 actualAmount: 0,
                 creatorName: global1.name || global1.user,
                 storeid: selectedStoreForLocalPurchase._id,
                 storename: selectedStoreForLocalPurchase.storename,
-                budgetHeadId: localPoBudgetHead // Tracking local budget usage
+                remarks: localPoRemarks
             };
-            const poRes = await ep1.post('/api/v2/addstorepoorderds2', poPayload);
-            const currentPO = poRes.data.data;
 
-            // NEW: Add Item to Store PO Items (so it shows in Gate Pass checklist)
-            await ep1.post('/api/v2/addstorepoitemsds2', {
-                colid: global1.colid,
-                user: global1.user,
-                name: global1.name || global1.user,
-                poid: currentPO.poid,
-                itemid: localPoItem._id,
-                itemcode: localPoItem.itemcode,
-                itemname: localPoItem.itemname,
-                category: localPoItem.category || localPoItem.itemtype || '-',
-                vendor: localPoVendor || '-',
-                vendorid: localPoVendor,
-                unit: localPoUnit,
-                quantity: Number(localPoQty),
-                price: approxAmt / Number(localPoQty), // Distribute approx amount
-                netprice: approxAmt,
-                remarks: `Local Purchase: ${lpoNum}`
-            });
+            const orderRes = await ep1.post('/api/v2/addstorepoorderds2', poPayload);
 
-            if (!requiresApproval) {
-                // Deduct cash automatically if below threshold
-                await ep1.post('/api/v2/deductcashforlocalpo2', {
-                    poid: currentPO.poid,
-                    colid: global1.colid,
-                    actualAmount: approxAmt // Deduct approx initially, actual later
-                });
+            // The backend returns success message "Store PO added successfully"
+            if (orderRes.data) {
+                // 2. Loop through cart and add items
+                for (const cartItem of localCart) {
+                    // Create PO Item
+                    await ep1.post('/api/v2/addstorepoitemsds2', {
+                        colid: global1.colid,
+                        user: global1.user,
+                        name: global1.name || global1.user,
+                        poid: lpoNum, // Use lpoNum directly
+                        itemid: cartItem.itemId,
+                        itemcode: cartItem.itemCode,
+                        itemname: cartItem.itemName,
+                        category: cartItem.category,
+                        vendor: localPoVendor || '-',
+                        vendorid: localPoVendor,
+                        unit: cartItem.unit,
+                        make: cartItem.make,
+                        quantity: cartItem.qty,
+                        price: cartItem.approxAmount / cartItem.qty,
+                        netprice: cartItem.approxAmount,
+                        total: cartItem.approxAmount,
+                        taxamount: 0,
+                        tax: 0,
+                        remarks: `Local Purchase: ${lpoNum}`
+                    });
+
+                    // 3. Create inventory item outline to wait for GRN
+                    await ep1.post('/api/v2/addstoreitemds2', {
+                        colid: global1.colid,
+                        user: global1.user,
+                        name: global1.name || global1.user,
+                        storeid: selectedStoreForLocalPurchase._id,
+                        storename: selectedStoreForLocalPurchase.storename,
+                        itemid: cartItem.itemId,
+                        itemcode: cartItem.itemCode,
+                        itemname: cartItem.itemName,
+                        quantity: 0,
+                        type: cartItem.category,
+                        status: 'Awaiting Delivery (GRN)',
+                        remarks: `LPO: ${lpoNum}`
+                    });
+                }
+
+                alert(`Local Purchase Order ${lpoNum} created successfully! Total: ₹${totalPoAmount}`);
+                setLocalCart([]);
+                setLocalPoVendor('');
+                setLocalPoRemarks('');
+                setLocalPoApproxAmount('');
+                setLocalPoItem(null);
+                setLocalPoUnit('');
+                setLocalPoQty('');
+                fetchLocalPurchaseHistory();
+                setLocalPurchaseSubTab(1); // Go to tracking
+            } else {
+                alert('Error creating PO order: ' + (orderRes.data.message || 'Unknown error'));
+            }
+        } catch (error) {
+            console.error('Error in handleLocalPurchase:', error);
+            const errMsg = error.response?.data?.message || error.message || 'Failed to process local purchase record.';
+            alert('Error: ' + errMsg);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handlePrintLocalPO = async (po) => {
+        try {
+            setLoading(true);
+            const res = await ep1.get(`/api/v2/getallstorepoitemsds2?colid=${global1.colid}&poid=${po.poid}`);
+            const items = res.data.data.poItems || [];
+
+            // Try to fetch vendor details for more info
+            let vendorData = null;
+            try {
+                const vRes = await ep1.get(`/api/v2/getallvendords2?colid=${global1.colid}`);
+                const allVendors = vRes.data.data.vendors || [];
+                vendorData = allVendors.find(v => v.vendorname === po.vendorname || v.vendorname === po.vendor);
+            } catch (e) {
+                console.warn("Could not fetch full vendor details for print", e);
             }
 
-            // Create inventory item outline to wait for GRN
-            await ep1.post('/api/v2/addstoreitemds2', {
-                colid: global1.colid,
-                user: global1.user,
-                name: global1.name || global1.user,
-                storeid: selectedStoreForLocalPurchase._id,
-                storename: selectedStoreForLocalPurchase.storename,
-                itemid: localPoItem._id,
-                itemcode: localPoItem.itemcode,
-                itemname: localPoItem.itemname,
-                quantity: 0, // Stock goes up when GRN is created
-                type: localPoItem.itemtype,
-                status: poPayload.postatus === 'Pending Approval' ? 'Awaiting Approval' : 'Awaiting Delivery (GRN)',
-                remarks: `LPO: ${lpoNum}`
-            });
-
-            alert(requiresApproval ? `LPO Created & sent for Higher Authority Approval. Amount: ₹${approxAmt}` : `LPO Auto-Approved. Cash Deducted by ₹${approxAmt}`);
-            setLocalPoApproxAmount(''); setLocalPoVendor(''); setLocalPoCategory(''); setLocalPoType(''); setLocalPoItem(null); setLocalPoUnit(''); setLocalPoQty(''); setLocalPoBudgetHead('');
-            fetchCashBalanceAndBudgets(selectedStoreForLocalPurchase._id);
-            fetchLocalPurchaseHistory();
-        } catch (e) {
-            console.error(e);
-            alert(e.response?.data?.message || "Failed to create Local Purchase Request");
+            setPrintPoData(po);
+            setPrintPoItems(items);
+            setPrintVendorData(vendorData);
+            setIsLocalPrintModalOpen(true);
+        } catch (error) {
+            console.error('Error fetching PO items for print:', error);
+            alert('Failed to load PO details for printing.');
+        } finally {
+            setLoading(false);
         }
+    };
+
+    const handleOpenLocalGRN = async (po) => {
+        setLocalGRNSelectedPO(po);
+        try {
+            setLoading(true);
+            const res = await ep1.get(`/api/v2/getallstorepoitemsds2?colid=${global1.colid}&poid=${po.poid}`);
+            const poItems = res.data.data.poItems || [];
+            // Extra safety: double-filter by poid on client side
+            const filtered = poItems.filter(it => it.poid === po.poid);
+
+            if (filtered.length > 0) {
+                setLocalGRNItems(filtered.map(it => ({
+                    ...it,
+                    quantity: it.receiveqty || it.quantity // Default to full quantity
+                })));
+            } else {
+                // Fallback for older records
+                setLocalGRNItems([{
+                    itemname: "Local Purchase Item",
+                    itemcode: po.poid,
+                    category: po.category || '-',
+                    vendor: po.vendorname || po.vendor || '-',
+                    price: po.price || po.approxAmount || 0,
+                    quantity: 1,
+                    unit: "Qty"
+                }]);
+            }
+        } catch (e) {
+            console.error('Error opening Local GRN:', e);
+            setLocalGRNItems([{
+                itemname: "Failed to fetch items",
+                quantity: 0
+            }]);
+        } finally {
+            setLoading(false);
+        }
+        setLocalGRNRemarks('');
+        setLocalGRNModal(true);
     };
 
     const handleUpdateActualAmount = async () => {
@@ -717,7 +866,7 @@ const StoreManagerDashboardds2 = () => {
             const mapRes = await ep1.get(`/api/v2/getallstoreuserds2?colid=${global1.colid}`);
             const mappings = mapRes.data.data.storeUsers || [];
             // Match against both 'user' and 'userid' for robustness
-            const userMappings = mappings.filter(m => m.user === global1.user || m.userid === global1.user); 
+            const userMappings = mappings.filter(m => m.user === global1.user || m.userid === global1.user);
 
             if (userMappings.length > 0) {
                 const allowedStoreIds = userMappings.map(m => m.storeid).filter(Boolean);
@@ -732,11 +881,11 @@ const StoreManagerDashboardds2 = () => {
 
             // Show EVERYTHING except 'Rejected' as requested for max visibility
             let filtered = all.filter(r => r.reqstatus !== 'Rejected');
-            
+
             if (statusFilter !== 'All') {
                 filtered = filtered.filter(r => r.reqstatus === statusFilter);
             }
-            
+
             setRequests(filtered.map(r => ({ ...r, id: r._id })));
         } catch (error) {
             console.error('Error fetching requests:', error);
@@ -763,7 +912,7 @@ const StoreManagerDashboardds2 = () => {
                     return allowedStoreIds.includes(i.storeid) || (itemStoreName && allowedStoreNames.includes(itemStoreName));
                 });
             }
-            
+
             setInventory(items.map(i => ({ ...i, id: i._id })));
         } catch (error) {
             console.error('Error fetching inventory:', error);
@@ -780,16 +929,16 @@ const StoreManagerDashboardds2 = () => {
             const mapRes = await ep1.get(`/api/v2/getallstoreuserds2?colid=${global1.colid}`);
             const mappings = mapRes.data.data.storeUsers || [];
             const userMappings = mappings.filter(m => m.user === global1.user || m.userid === global1.user);
-    
-            if (userMappings.length > 0) {
-                const allowedStoreIds = userMappings.map(m => m.storeid);
-                const allowedStoreNames = userMappings.map(m => m.store?.trim().toLowerCase()).filter(Boolean);
-    
-                all = all.filter(r =>
-                    allowedStoreIds.includes(r.storeid) || 
-                    (r.storename && allowedStoreNames.includes(r.storename.trim().toLowerCase()))
-                );
-            }
+
+            const allowedStoreIds = userMappings.map(m => m.storeid).filter(Boolean);
+            const allowedStoreNames = userMappings.map(m => m.store?.trim().toLowerCase()).filter(Boolean);
+
+            all = all.filter(r =>
+                r.user === global1.user || // The user created it
+                allowedStoreIds.includes(r.storeid) ||
+                (r.storename && allowedStoreNames.includes(r.storename.trim().toLowerCase())) ||
+                (r.store && allowedStoreNames.includes(r.store.trim().toLowerCase()))
+            );
 
             // Filter for those that have a PR Number (indicating they were generated via new tab) or just all
             setHistory(all.map(r => ({ ...r, id: r._id })));
@@ -798,7 +947,7 @@ const StoreManagerDashboardds2 = () => {
         }
     };
 
-    const handleReprint = (prNumber) => {
+    const handleReprint = async (prNumber) => {
         if (!prNumber) {
             alert("No PR Number found for this record.");
             return;
@@ -810,6 +959,19 @@ const StoreManagerDashboardds2 = () => {
         if (itemsToPrint.length === 0) {
             alert("No items found for this PR.");
             return;
+        }
+
+        // Fetch store specific config
+        let specificConfig = prConfigData;
+        if (itemsToPrint[0].storeid) {
+            try {
+                const res = await ep1.get(`/api/v2/getprconfigds2?colid=${global1.colid}&storeid=${itemsToPrint[0].storeid}`);
+                if (res.data.data) {
+                    specificConfig = res.data.data;
+                }
+            } catch (e) {
+                console.error("Error fetching store specific config for reprint", e);
+            }
         }
 
         setPrintConfig({ prNumber: prNumber });
@@ -824,15 +986,19 @@ const StoreManagerDashboardds2 = () => {
 
         const createdByName = global1.name || global1.user || 'Unknown';
 
+        // Read PR-level remarks from the first item (saved to DB)
+        const savedPRRemarks = itemsToPrint[0]?.prRemarks || prRemarks || '';
+
         root.render(
             <PRTemplate2
                 requestData={{}} // Empty fallback
                 items={itemsToPrint}
                 prNumber={prNumber}
-                instituteName={prConfigData.institutionname}
-                instituteAddress={prConfigData.address}
-                institutePhone={prConfigData.phone}
+                instituteName={specificConfig.institutionname || prConfigData.institutionname}
+                instituteAddress={specificConfig.address || prConfigData.address}
+                institutePhone={specificConfig.phone || prConfigData.phone}
                 createdByName={createdByName}
+                prRemarks={savedPRRemarks}
             />
         );
 
@@ -840,6 +1006,78 @@ const StoreManagerDashboardds2 = () => {
             printWindow.focus();
             printWindow.print();
         }, 1000);
+    };
+
+    const handleEditHistory = async (row) => {
+        // Redirect to Create PR tab with the existing PR number pre-loaded
+        const prNumber = row.prnumber;
+        if (!prNumber) {
+            alert('No PR Number found for this record.');
+            return;
+        }
+        setEditPRNumber(prNumber);
+        setCart([]); // Clear cart so user adds new items fresh
+
+        // Fetch existing items for this PR number
+        try {
+            const res = await ep1.get(`/api/v2/getallstorerequisationds2?colid=${global1.colid}`);
+            const allReqs = res.data.data.requisitions || [];
+            const prItems = allReqs.filter(r => r.prnumber === prNumber);
+            setExistingPRItems(prItems.map(r => ({ ...r, id: r._id })));
+        } catch (e) {
+            console.error('Error fetching existing PR items:', e);
+            setExistingPRItems([]);
+        }
+
+        setTabValue(2); // Switch to Create PR tab
+        // Fetch required data for Create PR tab
+        fetchStores();
+        fetchAllItems();
+    };
+
+    const handleSaveEditHistory = async () => {
+        try {
+            await ep1.post(`/api/v2/updatestorerequisationds2?id=${editHistoryItem._id}`, editHistoryItem);
+            alert("PR item updated successfully");
+            setOpenEditHistoryModal(false);
+            // Refresh existing items list if we're in edit mode
+            if (editPRNumber) {
+                const res = await ep1.get(`/api/v2/getallstorerequisationds2?colid=${global1.colid}`);
+                const allReqs = res.data.data.requisitions || [];
+                const prItems = allReqs.filter(r => r.prnumber === editPRNumber);
+                setExistingPRItems(prItems.map(r => ({ ...r, id: r._id })));
+            }
+            fetchHistory();
+        } catch (error) {
+            console.error("Error updating PR:", error);
+            alert("Failed to update PR");
+        }
+    };
+
+    // Delete a single existing item from a PR
+    const handleDeleteExistingPRItem = async (item) => {
+        if (!window.confirm(`Are you sure you want to delete "${item.itemname}" from this PR?`)) return;
+        try {
+            await ep1.get(`/api/v2/deletestorerequisationds2?id=${item._id}`);
+            setExistingPRItems(prev => prev.filter(i => i._id !== item._id));
+        } catch (e) {
+            alert('Failed to delete: ' + (e.response?.data?.message || e.message));
+        }
+    };
+
+    // Open edit dialog for an existing PR item
+    const handleEditExistingPRItem = (item) => {
+        setEditHistoryItem({ ...item });
+        setOpenEditHistoryModal(true);
+    };
+
+    // Print all items for a selected PR number from the dropdown
+    const handlePrintSelectedPR = () => {
+        if (!selectedPRForPrint) {
+            alert('Please select a PR Number to print.');
+            return;
+        }
+        handleReprint(selectedPRForPrint);
     };
 
     const fetchStores = async () => {
@@ -889,7 +1127,7 @@ const StoreManagerDashboardds2 = () => {
         try {
             const invRes = await ep1.get(`/api/v2/getallstoreitemds2?colid=${global1.colid}`);
             const storeItems = invRes.data.data.storeItems || [];
-            
+
             console.log('DEBUG: Finding stock for request:', request);
             console.log('DEBUG: Total store items in database for this colid:', storeItems.length);
 
@@ -915,10 +1153,10 @@ const StoreManagerDashboardds2 = () => {
                 } else if (rStoreName && siStoreName && rStoreName === siStoreName) {
                     storeMatch = true;
                 }
-                
+
                 return itemMatch && storeMatch;
             });
-            
+
             console.log('DEBUG: Resulting matchingItem:', matchingItem);
             setCurrentStock(matchingItem ? (matchingItem.quantity || 0) : 0);
         } catch (error) {
@@ -1213,7 +1451,19 @@ const StoreManagerDashboardds2 = () => {
             const date = new Date();
             const yyyy = date.getFullYear();
             const mm = String(date.getMonth() + 1).padStart(2, '0');
-            const prefix = prConfigData.prshort || 'PU';
+            
+            let prefix = prConfigData.prshort || 'PU';
+            if (row.storeid) {
+                try {
+                    const storeConfigRes = await ep1.get(`/api/v2/getprconfigds2?colid=${global1.colid}&storeid=${row.storeid}`);
+                    if (storeConfigRes.data && storeConfigRes.data.data && storeConfigRes.data.data.prshort) {
+                        prefix = storeConfigRes.data.data.prshort;
+                    }
+                } catch (err) {
+                    console.error("Error fetching store PR config", err);
+                }
+            }
+            
             const baseCode = `${prefix}-${yyyy}${mm}`;
             let seq = 1;
             try {
@@ -1254,6 +1504,88 @@ const StoreManagerDashboardds2 = () => {
         setOpenPrintDialog(true);
     };
 
+    const handlePrintIndent = (row) => {
+        const printWindow = window.open('', '', 'height=900,width=900');
+        printWindow.document.write('<html><head><title>Print Indent</title></head><body><div id="print-root"></div></body></html>');
+        printWindow.document.close();
+        const root = createRoot(printWindow.document.getElementById('print-root'));
+        root.render(
+            <FacultyRequisitionPrintTemplate
+                items={[row]}
+                instituteName={prConfigData.institutionname}
+                instituteAddress={prConfigData.address}
+                institutePhone={prConfigData.phone}
+                indentNumber={row.indentNumber}
+                department={row.departmentname || ''}
+                remark={row.remarks || ''}
+                name={row.name || row.creatorname || row.username || ''}
+            />
+        );
+        setTimeout(() => {
+            printWindow.focus();
+            printWindow.print();
+        }, 1000);
+    };
+
+    const handlePrintSelectedRequests = () => {
+        if (selectedRequests.length === 0) {
+            alert('Please select at least one item to print.');
+            return;
+        }
+
+        // Group selected items by department for Indent printing
+        const grouped = {};
+        selectedRequests.forEach(reqId => {
+            const req = requests.find(r => r._id === reqId);
+            if (!req) return;
+            const key = req.departmentname || 'General';
+            if (!grouped[key]) grouped[key] = [];
+            grouped[key].push(req);
+        });
+
+        const printWindow = window.open('', '', 'height=800,width=800');
+        printWindow.document.write('<html><head><title>Print Selected Indents</title>');
+        printWindow.document.write('</head><body><div id="print-root"></div></body></html>');
+        printWindow.document.close();
+
+        const root = createRoot(printWindow.document.getElementById('print-root'));
+        const deptGroups = Object.entries(grouped);
+
+        const instName = prConfigData.institutionname;
+        const instAddress = prConfigData.address;
+        const instPhone = prConfigData.phone;
+
+        root.render(
+            <>
+                {deptGroups.map(([deptName, items], idx) => {
+                    const savedRemarks = items[0]?.remarks || '';
+                    const createdByName = items[0]?.name || items[0]?.creatorname || items[0]?.username || 'Unknown';
+                    const indentNumber = items[0]?.indentNumber || 'BULK';
+
+                    return (
+                        <div key={deptName} style={idx > 0 ? { pageBreakBefore: 'always' } : {}}>
+                            <FacultyRequisitionPrintTemplate
+                                items={items}
+                                instituteName={instName}
+                                instituteAddress={instAddress}
+                                institutePhone={instPhone}
+                                indentNumber={indentNumber}
+                                department={deptName}
+                                remark={savedRemarks}
+                                name={createdByName}
+                            />
+                        </div>
+                    );
+                })}
+            </>
+        );
+
+        setTimeout(() => {
+            printWindow.focus();
+            printWindow.print();
+        }, 1000);
+    };
+
     const handleConfirmPrint = () => {
         setOpenPrintDialog(false);
 
@@ -1279,6 +1611,7 @@ const StoreManagerDashboardds2 = () => {
                 instituteAddress={prConfigData.address}
                 institutePhone={prConfigData.phone}
                 createdByName={createdByName}
+                prRemarks={requestToPrint?.prRemarks || prRemarks}
             />
         );
 
@@ -1311,7 +1644,7 @@ const StoreManagerDashboardds2 = () => {
                     colDef.valueFormatter = (params) => {
                         if (!params.value) return 'N/A';
                         const date = new Date(params.value);
-                        return isNaN(date.getTime()) ? params.value : date.toLocaleDateString('en-GB');
+                        return isNaN(date.getTime()) ? params.value : date.toLocaleString('en-GB');
                     };
                 }
 
@@ -1357,9 +1690,17 @@ const StoreManagerDashboardds2 = () => {
                             color="secondary"
                             onClick={() => handlePrintPR(params.row)}
                             disabled={params.row.reqstatus !== 'Purchase Requested'}
-                            sx={{ display: params.row.reqstatus === 'Purchase Requested' ? 'inline-flex' : 'none' }}
+                            sx={{ display: params.row.reqstatus === 'Purchase Requested' ? 'inline-flex' : 'none', mr: 1 }}
                         >
                             Print PR
+                        </Button>
+                        <Button
+                            size="small"
+                            variant="outlined"
+                            color="info"
+                            onClick={() => handlePrintIndent(params.row)}
+                        >
+                            Print Indent
                         </Button>
                     </Box>
                 )
@@ -1376,7 +1717,8 @@ const StoreManagerDashboardds2 = () => {
         { field: 'quantity', headerName: 'Quantity', width: 100 },
         { field: 'storename', headerName: 'Store', width: 150 },
         { field: 'departmentname', headerName: 'Department', width: 150 },
-        { field: 'reqdate', headerName: 'Date', width: 150, valueFormatter: (params) => { const val = params?.value || params; return val ? new Date(val).toLocaleDateString('en-GB') : ''; } },
+        { field: 'reqdate', headerName: 'Date', width: 200, valueFormatter: (params) => { const val = params?.value || params; return val ? new Date(val).toLocaleString('en-GB') : ''; } },
+        { field: 'remarks', headerName: 'Remarks', width: 200 },
         { field: 'reqstatus', headerName: 'Status', width: 150 },
         {
             field: 'actions',
@@ -1397,8 +1739,17 @@ const StoreManagerDashboardds2 = () => {
                         size="small"
                         color="secondary"
                         onClick={() => handlePrintPR(params.row)}
+                        sx={{ mr: 1 }}
                     >
                         Print PR
+                    </Button>
+                    <Button
+                        variant="outlined"
+                        size="small"
+                        color="info"
+                        onClick={() => handlePrintIndent(params.row)}
+                    >
+                        Print Indent
                     </Button>
                 </Box>
             )
@@ -1410,8 +1761,8 @@ const StoreManagerDashboardds2 = () => {
             <Tabs value={tabValue} onChange={(e, v) => setTabValue(v)} sx={{ mb: 2 }}>
                 <Tab label="Requests" />
                 <Tab label="Inventory & Stock" />
-                <Tab label="Create Indent" />
-                <Tab label="Indent History" />
+                <Tab label="Create PR" />
+                <Tab label="PR History" />
                 <Tab label="Local Purchases (Cash)" />
                 <Tab label="Configuration" />
                 <Tab label="GRN" />
@@ -1436,12 +1787,25 @@ const StoreManagerDashboardds2 = () => {
                             <MenuItem value="Approved">Approved</MenuItem>
                         </Select>
                         <Button variant="contained" onClick={fetchRequests} size="small">Refresh</Button>
+                        {selectedRequests.length > 0 && (
+                            <Button
+                                variant="contained"
+                                color="secondary"
+                                size="small"
+                                onClick={handlePrintSelectedRequests}
+                            >
+                                Print Selected ({selectedRequests.length})
+                            </Button>
+                        )}
                     </Box>
                     <Box sx={{ height: 600, width: '100%' }}>
                         <DataGrid
                             rows={requests}
                             columns={columns}
                             pageSizeOptions={[10, 25, 50]}
+                            checkboxSelection
+                            onRowSelectionModelChange={(newSelection) => setSelectedRequests(newSelection)}
+                            rowSelectionModel={selectedRequests}
                             disableRowSelectionOnClick
                         />
                     </Box>
@@ -1499,11 +1863,11 @@ const StoreManagerDashboardds2 = () => {
                                     field: 'updatedate',
                                     headerName: 'Last Updated',
                                     width: 160,
-                                    valueFormatter: (params) => { 
-                                        const val = params.value; 
+                                    valueFormatter: (params) => {
+                                        const val = params.value;
                                         if (!val) return 'N/A';
                                         const date = new Date(val);
-                                        return isNaN(date.getTime()) ? 'N/A' : date.toLocaleString('en-GB'); 
+                                        return isNaN(date.getTime()) ? 'N/A' : date.toLocaleString('en-GB');
                                     }
                                 },
                                 {
@@ -1547,6 +1911,21 @@ const StoreManagerDashboardds2 = () => {
                 <Box sx={{ maxWidth: 600, mx: 'auto', mt: 4, p: 3, border: '1px solid #ccc', borderRadius: 2 }}>
                     <Typography variant="h6" gutterBottom>PR Print Configuration</Typography>
                     <Grid container spacing={3}>
+                        <Grid item xs={12}>
+                            <FormControl fullWidth>
+                                <InputLabel>Select Store for Configuration</InputLabel>
+                                <Select
+                                    value={selectedStoreForConfig}
+                                    onChange={(e) => handleStoreConfigChange(e.target.value)}
+                                    label="Select Store for Configuration"
+                                >
+                                    <MenuItem value="global">Global (Default)</MenuItem>
+                                    {stores.map(store => (
+                                        <MenuItem key={store._id} value={store._id}>{store.storename}</MenuItem>
+                                    ))}
+                                </Select>
+                            </FormControl>
+                        </Grid>
                         <Grid item xs={12}>
                             <TextField
                                 label="Institution Name"
@@ -1593,7 +1972,83 @@ const StoreManagerDashboardds2 = () => {
                 tabValue === 2 && (
                     <Box p={3}>
                         {/* ... (Create PR Tab content) ... */}
-                        <Typography variant="h6" gutterBottom>Create New Purchase Requisition</Typography>
+                        <Typography variant="h6" gutterBottom>
+                            {editPRNumber ? `Add Items to PR: ${editPRNumber}` : 'Create New Purchase Requisition'}
+                        </Typography>
+
+                        {/* Banner when editing an existing PR */}
+                        {editPRNumber && (
+                            <Paper sx={{ p: 2, mb: 3, bgcolor: '#e3f2fd', border: '1px solid #90caf9', borderRadius: 1 }}>
+                                <Typography variant="body1" sx={{ fontWeight: 'bold', color: '#1565c0' }}>
+                                    📝 You are adding items to existing PR: {editPRNumber}
+                                </Typography>
+                                <Typography variant="body2" sx={{ color: '#1976d2', mt: 0.5 }}>
+                                    Add items below and click "Add Items to PR & Print" to append them to this PR.
+                                </Typography>
+                                <Button
+                                    size="small"
+                                    variant="outlined"
+                                    sx={{ mt: 1 }}
+                                    onClick={() => { setEditPRNumber(''); setCart([]); setExistingPRItems([]); }}
+                                >
+                                    Cancel - Create New PR Instead
+                                </Button>
+                            </Paper>
+                        )}
+
+                        {/* Existing Items Table (shown when editing a PR) */}
+                        {editPRNumber && existingPRItems.length > 0 && (
+                            <Paper sx={{ p: 2, mb: 3, border: '1px solid #c8e6c9', bgcolor: '#f1f8e9' }}>
+                                <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mb: 1, color: '#2e7d32' }}>
+                                    ✅ Existing Items in PR: {editPRNumber} ({existingPRItems.length} items)
+                                </Typography>
+                                <Box sx={{ height: 280, width: '100%' }}>
+                                    <DataGrid
+                                        rows={existingPRItems}
+                                        columns={[
+                                            { field: 'itemname', headerName: 'Item Name', width: 200 },
+                                            { field: 'quantity', headerName: 'Qty', width: 80 },
+                                            { field: 'make', headerName: 'Make/Size', width: 120 },
+                                            { field: 'store', headerName: 'Store', width: 120 },
+                                            { field: 'remarks', headerName: 'Remarks', width: 150 },
+                                            { field: 'reqstatus', headerName: 'Status', width: 120 },
+                                            {
+                                                field: 'existingActions',
+                                                headerName: 'Actions',
+                                                width: 180,
+                                                renderCell: (params) => (
+                                                    <Box>
+                                                        <Button
+                                                            size="small"
+                                                            variant="outlined"
+                                                            color="primary"
+                                                            sx={{ mr: 1 }}
+                                                            onClick={() => handleEditExistingPRItem(params.row)}
+                                                        >
+                                                            Edit
+                                                        </Button>
+                                                        <Button
+                                                            size="small"
+                                                            variant="outlined"
+                                                            color="error"
+                                                            onClick={() => handleDeleteExistingPRItem(params.row)}
+                                                        >
+                                                            Delete
+                                                        </Button>
+                                                    </Box>
+                                                )
+                                            }
+                                        ]}
+                                        pageSizeOptions={[5, 10]}
+                                        disableRowSelectionOnClick
+                                        density="compact"
+                                        sx={{
+                                            '& .MuiDataGrid-row': { bgcolor: '#ffffff' },
+                                        }}
+                                    />
+                                </Box>
+                            </Paper>
+                        )}
 
                         {/* Input Section */}
                         {/* ... existing input section ... */}
@@ -1601,11 +2056,11 @@ const StoreManagerDashboardds2 = () => {
                             <Grid container spacing={2} alignItems="center">
                                 <Grid item xs={12} md={2}>
                                     <Autocomplete
-                                        options={userDepartments}
-                                        getOptionLabel={(option) => option.departmentname || ""}
-                                        value={userDepartments.find(d => d._id === selectedDeptId) || null}
-                                        onChange={(e, val) => setSelectedDeptId(val ? val._id : '')}
-                                        renderInput={(params) => <TextField {...params} label="Select Department" size="small" />}
+                                        options={stores}
+                                        getOptionLabel={(option) => option.storename || ""}
+                                        value={stores.find(s => s._id === selectedStoreIdForPR) || null}
+                                        onChange={(e, val) => setSelectedStoreIdForPR(val ? val._id : '')}
+                                        renderInput={(params) => <TextField {...params} label="Select Store" size="small" />}
                                     />
                                 </Grid>
                                 <Grid item xs={12} md={2}>
@@ -1672,6 +2127,26 @@ const StoreManagerDashboardds2 = () => {
                                         onChange={(e) => setCreatePrQty(e.target.value)}
                                     />
                                 </Grid>
+                            </Grid>
+                            <Grid container spacing={2} alignItems="center" sx={{ mt: 1 }}>
+                                <Grid item xs={12} md={2}>
+                                    <TextField
+                                        label="Make/Size"
+                                        size="small"
+                                        fullWidth
+                                        value={createPrMake}
+                                        onChange={(e) => setCreatePrMake(e.target.value)}
+                                    />
+                                </Grid>
+                                <Grid item xs={12} md={3}>
+                                    <TextField
+                                        label="Item Remarks"
+                                        size="small"
+                                        fullWidth
+                                        value={createPrRemarks}
+                                        onChange={(e) => setCreatePrRemarks(e.target.value)}
+                                    />
+                                </Grid>
                                 <Grid item xs={12} md={1.5}>
                                     <Button
                                         variant="contained"
@@ -1684,44 +2159,20 @@ const StoreManagerDashboardds2 = () => {
                                 </Grid>
                             </Grid>
                         </Paper>
-                        
-                        {/* Budget Info Display */}
-                        {(selectedDeptId && createPrItem) && (
-                            <Box sx={{ mb: 2 }}>
-                                {isBudgetLoading ? (
-                                    <Typography variant="body2" color="textSecondary">Checking budget availability...</Typography>
-                                ) : (
-                                    <Paper sx={{ 
-                                        p: 1.5, 
-                                        bgcolor: availableBudgetInfo !== null && availableBudgetInfo !== 'N/A' && availableBudgetInfo !== 'Error' && availableBudgetInfo > 0 ? '#e3f2fd' : '#ffebee',
-                                        border: '1px solid',
-                                        borderColor: availableBudgetInfo !== null && availableBudgetInfo !== 'N/A' && availableBudgetInfo !== 'Error' && availableBudgetInfo > 0 ? '#2196f3' : '#f44336'
-                                    }}>
-                                        <Typography variant="body2" sx={{ fontWeight: 'bold' }}>
-                                            {availableBudgetInfo !== null && availableBudgetInfo !== 'N/A' && availableBudgetInfo !== 'Error' ? (
-                                                availableBudgetInfo > 0 ? (
-                                                    `Available Budget for ${createPrItem.category || createPrCategory}: ₹ ${availableBudgetInfo.toLocaleString('en-IN')}`
-                                                ) : (
-                                                    <span style={{ color: '#d32f2f' }}>⚠️ No budget available for this category and department.</span>
-                                                )
-                                            ) : (
-                                                <span style={{ color: '#d32f2f' }}>⚠️ No budget available for this category and department.</span>
-                                            )}
-                                        </Typography>
-                                    </Paper>
-                                )}
-                            </Box>
-                        )}
+
+                        {/* Budget Info Display Removed */}
 
                         {/* Cart Table */}
                         <Box sx={{ height: 300, width: '100%', mb: 2 }}>
                             <DataGrid
                                 rows={cart.map((item, index) => ({ ...item, id: index }))}
                                 columns={[
-                                    { field: 'itemname', headerName: 'Item Name', width: 250 },
-                                    { field: 'quantity', headerName: 'Quantity', width: 100 },
-                                    { field: 'unit', headerName: 'Unit', width: 100 },
-                                    { field: 'storename', headerName: 'Store', width: 200 },
+                                    { field: 'itemname', headerName: 'Item Name', width: 200 },
+                                    { field: 'quantity', headerName: 'Quantity', width: 80 },
+                                    { field: 'unit', headerName: 'Unit', width: 80 },
+                                    { field: 'make', headerName: 'Make/Size', width: 120 },
+                                    { field: 'remarks', headerName: 'Remarks', width: 150 },
+                                    { field: 'storename', headerName: 'Store', width: 150 },
                                     {
                                         field: 'actions',
                                         headerName: 'Actions',
@@ -1742,6 +2193,20 @@ const StoreManagerDashboardds2 = () => {
                             />
                         </Box>
 
+                        {/* PR-Level Remarks */}
+                        <Paper sx={{ p: 2, mb: 2, bgcolor: '#fff8e1', border: '1px solid #ffe082', borderRadius: 1 }}>
+                            <TextField
+                                label="PR Remarks (printed on PR)"
+                                fullWidth
+                                multiline
+                                rows={2}
+                                value={prRemarks}
+                                onChange={(e) => setPrRemarks(e.target.value)}
+                                placeholder="Enter any overall remarks for this PR..."
+                                size="small"
+                            />
+                        </Paper>
+
                         {/* Generate Button */}
                         <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
                             <Button
@@ -1751,7 +2216,7 @@ const StoreManagerDashboardds2 = () => {
                                 disabled={cart.length === 0}
                                 onClick={handleGeneratePR}
                             >
-                                Generate PR & Print
+                                {editPRNumber ? 'Add Items to PR & Print' : 'Generate PR & Print'}
                             </Button>
                         </Box>
                     </Box>
@@ -1760,32 +2225,94 @@ const StoreManagerDashboardds2 = () => {
 
             {
                 tabValue === 3 && (
-                    <Box sx={{ height: 600, width: '100%', p: 3 }}>
+                    <Box sx={{ height: 700, width: '100%', p: 3 }}>
                         <Typography variant="h6" gutterBottom>PR History (Sent to Purchase Cell)</Typography>
-                        <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}>
-                            <Button onClick={fetchHistory} variant="outlined" size="small">Refresh</Button>
-                        </Box>
+
+                        {/* PR Number Select & Print Section */}
+                        <Paper sx={{ p: 2, mb: 2, bgcolor: '#f5f5f5', borderRadius: 1 }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                                <FormControl sx={{ minWidth: 250 }} size="small">
+                                    <InputLabel>Select PR Number to Print</InputLabel>
+                                    <Select
+                                        value={selectedPRForPrint}
+                                        label="Select PR Number to Print"
+                                        onChange={(e) => setSelectedPRForPrint(e.target.value)}
+                                    >
+                                        <MenuItem value=""><em>-- Select PR --</em></MenuItem>
+                                        {[...new Set(history.map(h => h.prnumber).filter(Boolean))].sort().map(pr => (
+                                            <MenuItem key={pr} value={pr}>{pr} ({history.filter(h => h.prnumber === pr).length} items)</MenuItem>
+                                        ))}
+                                    </Select>
+                                </FormControl>
+                                <Button
+                                    variant="contained"
+                                    color="secondary"
+                                    onClick={handlePrintSelectedPR}
+                                    disabled={!selectedPRForPrint}
+                                >
+                                    🖨️ Print Selected PR
+                                </Button>
+                                <Box sx={{ flexGrow: 1 }} />
+                                <Button onClick={fetchHistory} variant="outlined" size="small">Refresh</Button>
+                            </Box>
+                        </Paper>
+
                         <DataGrid
                             rows={history}
                             columns={[
                                 { field: 'prnumber', headerName: 'PR Number', width: 200 },
-                                { field: 'reqdate', headerName: 'Date', width: 150, valueFormatter: (params) => new Date(params.value).toLocaleDateString('en-GB') },
+                                { field: 'reqdate', headerName: 'Date', width: 200, valueFormatter: (params) => new Date(params.value).toLocaleString('en-GB') },
                                 { field: 'itemname', headerName: 'Item', width: 200 },
                                 { field: 'quantity', headerName: 'Qty', width: 100 },
                                 { field: 'store', headerName: 'Store', width: 150 },
+                                { field: 'remarks', headerName: 'Remarks', width: 200 },
                                 { field: 'reqstatus', headerName: 'Status', width: 150 },
+                                { field: 'holdreason', headerName: 'Hold Reason', width: 200 },
+                                { field: 'rejectreason', headerName: 'Reject Reason', width: 200 },
                                 {
                                     field: 'actions',
                                     headerName: 'Actions',
-                                    width: 200,
+                                    width: 350,
                                     renderCell: (params) => (
-                                        <Button
-                                            variant="outlined"
-                                            size="small"
-                                            onClick={() => handleReprint(params.row.prnumber)}
-                                        >
-                                            Reprint PR
-                                        </Button>
+                                        <Box>
+                                            <Button
+                                                variant="outlined"
+                                                size="small"
+                                                onClick={() => handleReprint(params.row.prnumber)}
+                                                sx={{ mr: 1 }}
+                                            >
+                                                Reprint
+                                            </Button>
+                                            <Button
+                                                variant="contained"
+                                                size="small"
+                                                color="primary"
+                                                sx={{ mr: 1 }}
+                                                onClick={() => handleEditHistory(params.row)}
+                                                disabled={params.row.reqstatus !== 'Pending' && params.row.reqstatus !== 'Rejected' && params.row.reqstatus !== 'Hold'}
+                                            >
+                                                Edit / Add Items
+                                            </Button>
+                                            <Button
+                                                variant="outlined"
+                                                size="small"
+                                                color="error"
+                                                onClick={async () => {
+                                                    if (!window.confirm("Are you sure you want to delete this PR? This action cannot be undone.")) return;
+                                                    try {
+                                                        await ep1.get(`/api/v2/deletestorerequisationds2?id=${params.row._id}`);
+                                                        alert("PR Deleted Successfully");
+                                                        fetchHistory();
+                                                    } catch (error) {
+                                                        console.error("Error deleting PR:", error);
+                                                        alert("Failed to delete PR");
+                                                    }
+                                                }}
+                                                disabled={params.row.reqstatus !== 'Pending' && params.row.reqstatus !== 'Rejected' && params.row.reqstatus !== 'Hold'}
+                                            >
+                                                Delete
+                                            </Button>
+                                        </Box>
                                     )
                                 }
                             ]}
@@ -1806,13 +2333,7 @@ const StoreManagerDashboardds2 = () => {
                 <Box sx={{ maxWidth: 1000, mx: 'auto', mt: 4, p: 3, border: '1px solid #ccc', borderRadius: 2 }}>
                     <Typography variant="h5" gutterBottom>Local Store Purchases</Typography>
 
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, p: 2, bgcolor: '#f5f5f5', borderRadius: 1 }}>
-                        <Box>
-                            <Typography variant="h6">Available Cash Balance:</Typography>
-                            <Typography variant="h6" color={myCashBalance > 0 ? "success.main" : "error.main"}>
-                                ₹{myCashBalance}
-                            </Typography>
-                        </Box>
+                    <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', mb: 3, p: 2, bgcolor: '#f5f5f5', borderRadius: 1 }}>
                         <Box sx={{ minWidth: 300 }}>
                             <FormControl fullWidth size="small">
                                 <InputLabel>Select Store</InputLabel>
@@ -1851,134 +2372,228 @@ const StoreManagerDashboardds2 = () => {
                     {/* SUB-TAB 0: Create LPO */}
                     {localPurchaseSubTab === 0 && (
                         <Box>
-                            <Grid container spacing={2} sx={{ mb: 3 }}>
-                                <Grid item xs={12} md={6}>
-                                    <FormControl fullWidth size="small">
-                                        <InputLabel>Budget Head</InputLabel>
-                                        <Select
-                                            value={localPoBudgetHead}
-                                            label="Budget Head"
-                                            onChange={(e) => setLocalPoBudgetHead(e.target.value)}
-                                        >
-                                            {budgetHeads.map(b => <MenuItem key={b._id} value={b._id}>{b.headName} ({b.headType}) - ₹{b.availableBudget} Avail</MenuItem>)}
-                                        </Select>
-                                    </FormControl>
-                                </Grid>
-                                <Grid item xs={12} md={6}>
-                                    <TextField
-                                        label="Approximate Amount (₹)"
-                                        type="number"
-                                        size="small"
-                                        fullWidth
-                                        value={localPoApproxAmount}
-                                        onChange={(e) => setLocalPoApproxAmount(e.target.value)}
-                                        helperText={`If > ₹${storeApprovalThreshold}, requires Higher Authority Approval`}
-                                    />
-                                </Grid>
-                            </Grid>
-
-                            <Grid container spacing={2} sx={{ mb: 3 }}>
-                                <Grid item xs={12} md={3}>
-                                    <Autocomplete
-                                        options={apiCategories.length > 0 ? apiCategories : [...new Set(allItems.map(i => i.category || '').filter(Boolean))]}
-                                        value={localPoCategory}
-                                        onOpen={fetchCategories}
-                                        onChange={(e, val) => {
-                                            setLocalPoCategory(val || '');
-                                            setLocalPoType('');
-                                            setLocalPoItem(null);
-                                            setLocalPoUnit('');
-                                        }}
-                                        renderInput={(params) => <TextField {...params} label="Category" size="small" />}
-                                    />
-                                </Grid>
-                                <Grid item xs={12} md={3}>
-                                    <Autocomplete
-                                        options={apiTypes.length > 0 ? apiTypes : [...new Set(allItems.filter(i => !localPoCategory || i.category === localPoCategory).map(i => i.itemtype || '').filter(Boolean))]}
-                                        value={localPoType}
-                                        onOpen={fetchTypes}
-                                        onChange={(e, val) => {
-                                            setLocalPoType(val || '');
-                                            setLocalPoItem(null);
-                                            setLocalPoUnit('');
-                                        }}
-                                        disabled={!localPoCategory}
-                                        renderInput={(params) => <TextField {...params} label="Type" size="small" />}
-                                    />
-                                </Grid>
-                                <Grid item xs={12} md={4}>
-                                    <Autocomplete
-                                        options={allItems.filter(i =>
-                                            (!localPoCategory || (i.category || '') === localPoCategory) &&
-                                            (!localPoType || (i.itemtype || '') === localPoType)
-                                        )}
-                                        getOptionLabel={(option) => option.itemname || ""}
-                                        value={localPoItem}
-                                        onChange={(e, val) => {
-                                            setLocalPoItem(val);
-                                            setLocalPoUnit(val?.unit || '');
-                                        }}
-                                        renderInput={(params) => <TextField {...params} label="Select Item" size="small" />}
-                                    />
-                                </Grid>
-                                <Grid item xs={12} md={2}>
-                                    <Autocomplete
-                                        options={apiUnits}
-                                        value={localPoUnit}
-                                        onOpen={fetchUnits}
-                                        onChange={(e, val) => setLocalPoUnit(val || '')}
-                                        renderInput={(params) => <TextField {...params} label="Unit" size="small" />}
-                                    />
-                                </Grid>
-                            </Grid>
-
-                            <Grid container spacing={3}>
-                                <Grid item xs={12} md={6}>
-                                    <TextField
-                                        label="Quantity Needed"
-                                        type="number"
-                                        fullWidth
-                                        value={localPoQty}
-                                        onChange={(e) => setLocalPoQty(e.target.value)}
-                                    />
-                                </Grid>
-                                <Grid item xs={12} md={6}>
-                                    <Grid container spacing={2} sx={{ mb: 2 }}>
-                                        <Grid item xs={12} md={6}>
-                                            <FormControl fullWidth>
-                                                <InputLabel>Order Type</InputLabel>
-                                                <Select
-                                                    value={localOrderType}
-                                                    label="Order Type"
-                                                    onChange={(e) => setLocalOrderType(e.target.value)}
-                                                >
-                                                    <MenuItem value="LPO">Local Purchase Order (LPO)</MenuItem>
-                                                    <MenuItem value="Cash Memo">Cash Memo</MenuItem>
-                                                    <MenuItem value="Imprest">Imprest</MenuItem>
-                                                </Select>
-                                            </FormControl>
-                                        </Grid>
-                                        <Grid item xs={12} md={6}>
-                                            <TextField
-                                                fullWidth
-                                                label="Vendor / Shop Name"
-                                                value={localPoVendor}
-                                                onChange={(e) => setLocalPoVendor(e.target.value)}
-                                            />
-                                        </Grid>
+                            {/* PO Header Info */}
+                            <Paper sx={{ p: 2, mb: 3, bgcolor: '#f8f9fa', border: '1px solid #e0e0e0' }}>
+                                <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mb: 2, color: 'primary.main' }}>1. Order Information</Typography>
+                                <Grid container spacing={2}>
+                                    <Grid item xs={12} md={4}>
+                                        <TextField
+                                            label="Vendor / Shop Name"
+                                            fullWidth
+                                            size="small"
+                                            value={localPoVendor}
+                                            onChange={(e) => setLocalPoVendor(e.target.value)}
+                                            placeholder="Enter vendor details"
+                                        />
+                                    </Grid>
+                                    <Grid item xs={12} md={2}>
+                                        <Autocomplete
+                                            options={apiCategories.length > 0 ? apiCategories : [...new Set(allItems.map(i => i.category || '').filter(Boolean))]}
+                                            value={localPoCategory}
+                                            onOpen={fetchCategories}
+                                            onChange={(e, val) => {
+                                                setLocalPoCategory(val || '');
+                                                setLocalPoType('');
+                                                setLocalPoItem(null);
+                                            }}
+                                            renderInput={(params) => <TextField {...params} label="Category" size="small" />}
+                                        />
+                                    </Grid>
+                                    <Grid item xs={12} md={2}>
+                                        <Autocomplete
+                                            options={apiTypes.length > 0 ? apiTypes : [...new Set(allItems.filter(i => !localPoCategory || i.category === localPoCategory).map(i => i.itemtype || '').filter(Boolean))]}
+                                            value={localPoType}
+                                            onOpen={fetchTypes}
+                                            onChange={(e, val) => {
+                                                setLocalPoType(val || '');
+                                                setLocalPoItem(null);
+                                            }}
+                                            disabled={!localPoCategory}
+                                            renderInput={(params) => <TextField {...params} label="Type" size="small" />}
+                                        />
+                                    </Grid>
+                                    <Grid item xs={12} md={4}>
+                                        <FormControl fullWidth size="small">
+                                            <InputLabel>Order Type</InputLabel>
+                                            <Select
+                                                value={localOrderType}
+                                                label="Order Type"
+                                                onChange={(e) => setLocalOrderType(e.target.value)}
+                                            >
+                                                <MenuItem value="LPO">Local Purchase Order (LPO)</MenuItem>
+                                                <MenuItem value="Cash Memo">Cash Memo</MenuItem>
+                                                <MenuItem value="Imprest">Imprest</MenuItem>
+                                            </Select>
+                                        </FormControl>
+                                    </Grid>
+                                    <Grid item xs={12} md={12}>
+                                        <TextField
+                                            label="PO Remarks"
+                                            fullWidth
+                                            size="small"
+                                            value={localPoRemarks}
+                                            onChange={(e) => setLocalPoRemarks(e.target.value)}
+                                        />
                                     </Grid>
                                 </Grid>
-                                <Grid item xs={12} sx={{ textAlign: 'right' }}>
-                                    <Button variant="contained" color="secondary" onClick={handleLocalPurchase}>
-                                        Create Local Purchase Record
-                                    </Button>
-                                </Grid>
-                            </Grid>
+                            </Paper>
 
-                            {/* LPO Status History */}
+                            {/* Add Item Form */}
+                            <Paper sx={{ p: 2, mb: 3, border: '1px solid #e0e0e0' }}>
+                                <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mb: 2, color: 'primary.main' }}>2. Add Items to PO</Typography>
+                                <Grid container spacing={2} alignItems="center">
+                                    <Grid item xs={12} md={4}>
+                                        <Autocomplete
+                                            options={allItems.filter(i =>
+                                                (!localPoCategory || (i.category || '') === localPoCategory) &&
+                                                (!localPoType || (i.itemtype || '') === localPoType)
+                                            )}
+                                            getOptionLabel={(option) => option.itemname || ""}
+                                            value={localPoItem}
+                                            onChange={(e, val) => {
+                                                setLocalPoItem(val);
+                                                setLocalPoUnit(val?.unit || '');
+                                            }}
+                                            renderInput={(params) => <TextField {...params} label="Select Item" size="small" />}
+                                        />
+                                    </Grid>
+                                    <Grid item xs={12} md={2}>
+                                        <TextField
+                                            label="Qty"
+                                            fullWidth
+                                            size="small"
+                                            type="number"
+                                            value={localPoQty}
+                                            onChange={(e) => setLocalPoQty(e.target.value)}
+                                        />
+                                    </Grid>
+                                    <Grid item xs={12} md={2}>
+                                        <TextField
+                                            label="Unit"
+                                            fullWidth
+                                            size="small"
+                                            value={localPoUnit}
+                                            disabled
+                                        />
+                                    </Grid>
+                                    <Grid item xs={12} md={2}>
+                                        <TextField
+                                            label="Make / Size"
+                                            fullWidth
+                                            size="small"
+                                            value={localPoMake}
+                                            onChange={(e) => setLocalPoMake(e.target.value)}
+                                        />
+                                    </Grid>
+                                    <Grid item xs={12} md={2}>
+                                        <TextField
+                                            label="Approx Amount (₹)"
+                                            fullWidth
+                                            size="small"
+                                            type="number"
+                                            value={localPoApproxAmount}
+                                            onChange={(e) => setLocalPoApproxAmount(e.target.value)}
+                                        />
+                                    </Grid>
+                                    <Grid item xs={12} md={2}>
+                                        <Button
+                                            variant="outlined"
+                                            color="primary"
+                                            fullWidth
+                                            onClick={handleAddToLocalCart}
+                                            startIcon={<AddIcon />}
+                                            sx={{ height: 40 }}
+                                        >
+                                            Add
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                            </Paper>
+
+                            {/* Cart Table */}
+                            {localCart.length > 0 && (
+                                <Paper sx={{ p: 2, mb: 3, border: '1px solid #4caf50' }}>
+                                    <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mb: 2, color: 'success.main' }}>3. Review Items ({localCart.length})</Typography>
+                                    <TableContainer>
+                                        <Table size="small">
+                                            <TableHead>
+                                                <TableRow sx={{ bgcolor: '#f1f8e9' }}>
+                                                    <TableCell sx={{ fontWeight: 'bold' }}>Item Name</TableCell>
+                                                    <TableCell sx={{ fontWeight: 'bold' }}>Make</TableCell>
+                                                    <TableCell sx={{ fontWeight: 'bold' }}>Qty</TableCell>
+                                                    <TableCell sx={{ fontWeight: 'bold' }}>Unit</TableCell>
+                                                    <TableCell sx={{ fontWeight: 'bold' }}>Approx Amt</TableCell>
+                                                    <TableCell sx={{ fontWeight: 'bold' }}>Action</TableCell>
+                                                </TableRow>
+                                            </TableHead>
+                                            <TableBody>
+                                                {localCart.map((item) => (
+                                                    <TableRow key={item.id}>
+                                                        <TableCell>{item.itemName}</TableCell>
+                                                        <TableCell>{item.make}</TableCell>
+                                                        <TableCell>{item.qty}</TableCell>
+                                                        <TableCell>{item.unit}</TableCell>
+                                                        <TableCell>₹{item.approxAmount}</TableCell>
+                                                        <TableCell>
+                                                            <IconButton size="small" color="error" onClick={() => handleRemoveFromLocalCart(item.id)}>
+                                                                <DeleteIcon fontSize="small" />
+                                                            </IconButton>
+                                                        </TableCell>
+                                                    </TableRow>
+                                                ))}
+                                                <TableRow sx={{ fontWeight: 'bold', bgcolor: '#f9f9f9' }}>
+                                                    <TableCell colSpan={3}>Total PO Value</TableCell>
+                                                    <TableCell sx={{ color: 'success.main', fontWeight: 'bold' }}>
+                                                        ₹{localCart.reduce((acc, curr) => acc + curr.approxAmount, 0)}
+                                                    </TableCell>
+                                                    <TableCell />
+                                                </TableRow>
+                                            </TableBody>
+                                        </Table>
+                                    </TableContainer>
+
+                                    <Button
+                                        variant="contained"
+                                        color="success"
+                                        onClick={handleLocalPurchase}
+                                        fullWidth
+                                        size="large"
+                                        sx={{ mt: 3, height: 50, fontWeight: 'bold' }}
+                                    >
+                                        Create Local Purchase Order
+                                    </Button>
+                                </Paper>
+                            )}
+
+                            {/* LPO Tracking with Print Options */}
                             <Box sx={{ mt: 4 }}>
-                                <Typography variant="h6" mb={1}>LPO Tracking</Typography>
-                                <Box sx={{ height: 300, width: '100%' }}>
+                                <Typography variant="h6" mb={2}>LPO Tracking & Printing</Typography>
+
+                                {/* LPO Number Select & Print Section */}
+                                <Paper sx={{ p: 2, mb: 2, bgcolor: '#f5f5f5', borderRadius: 1 }}>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                                        <FormControl sx={{ minWidth: 250 }} size="small">
+                                            <InputLabel>Select LPO to Print</InputLabel>
+                                            <Select
+                                                value={printPoData?.poid || ''}
+                                                label="Select LPO to Print"
+                                                onChange={(e) => {
+                                                    const po = localPurchaseHistory.find(h => h.poid === e.target.value);
+                                                    if (po) handlePrintLocalPO(po);
+                                                }}
+                                            >
+                                                <MenuItem value=""><em>-- Select PO --</em></MenuItem>
+                                                {localPurchaseHistory.map(po => (
+                                                    <MenuItem key={po.poid} value={po.poid}>{po.poid} - {po.vendorname || po.vendor}</MenuItem>
+                                                ))}
+                                            </Select>
+                                        </FormControl>
+                                        <Box sx={{ flexGrow: 1 }} />
+                                        <Button onClick={fetchLocalPurchaseHistory} variant="outlined" size="small">Refresh</Button>
+                                    </Box>
+                                </Paper>
+
+                                <Box sx={{ height: 400, width: '100%' }}>
                                     <DataGrid
                                         rows={localPurchaseHistory}
                                         columns={[
@@ -1987,7 +2602,7 @@ const StoreManagerDashboardds2 = () => {
                                             { field: 'price', headerName: 'Approx (₹)', width: 110 },
                                             { field: 'actualAmount', headerName: 'Actual (₹)', width: 110 },
                                             {
-                                                field: 'postatus', headerName: 'Status', width: 180,
+                                                field: 'postatus', headerName: 'Status', width: 150,
                                                 renderCell: (params) => (
                                                     <Typography variant="body2" color={params.value === 'Pending Approval' ? 'warning.main' : 'success.main'}>
                                                         {params.value}
@@ -1995,7 +2610,19 @@ const StoreManagerDashboardds2 = () => {
                                                 )
                                             },
                                             { field: 'localOrderType', headerName: 'Order Type', width: 130 },
-                                            { field: 'createdAt', headerName: 'Date', width: 120, valueFormatter: (params) => new Date(params.value).toLocaleDateString('en-GB') }
+                                            { field: 'createdAt', headerName: 'Date', width: 200, valueFormatter: (params) => new Date(params.value).toLocaleString('en-GB') },
+                                            {
+                                                field: 'actions', headerName: 'Actions', width: 120,
+                                                renderCell: (params) => (
+                                                    <Button
+                                                        variant="outlined"
+                                                        size="small"
+                                                        onClick={() => handlePrintLocalPO(params.row)}
+                                                    >
+                                                        Print
+                                                    </Button>
+                                                )
+                                            }
                                         ]}
                                     />
                                 </Box>
@@ -2059,50 +2686,50 @@ const StoreManagerDashboardds2 = () => {
                         <Box>
                             <Typography variant="body1" mb={2}>Create GRN for delivered Local Purchases. Items will be sent to Quality Check before adding to stock.</Typography>
 
+                            {/* PO Selection Dropdown for GRN */}
+                            <Paper sx={{ p: 2, mb: 3, bgcolor: '#f1f8e9', border: '1px solid #c5e1a5' }}>
+                                <Grid container spacing={2} alignItems="center">
+                                    <Grid item xs={12} md={6}>
+                                        <FormControl fullWidth size="small">
+                                            <InputLabel>Select LPO Number to Create GRN</InputLabel>
+                                            <Select
+                                                value=""
+                                                label="Select LPO Number to Create GRN"
+                                                onChange={(e) => {
+                                                    const po = localPurchaseHistory.find(p => p.poid === e.target.value);
+                                                    if (po) handleOpenLocalGRN(po);
+                                                }}
+                                            >
+                                                {localPurchaseHistory
+                                                    .filter(po => po.postatus === 'Auto Approved' || po.postatus === 'Approved')
+                                                    .map(po => (
+                                                        <MenuItem key={po._id} value={po.poid}>
+                                                            {po.poid} - {po.vendorname || po.vendor} (₹{po.price})
+                                                        </MenuItem>
+                                                    ))}
+                                            </Select>
+                                        </FormControl>
+                                    </Grid>
+                                    <Grid item xs={12} md={6}>
+                                        <Typography variant="caption" color="text.secondary">
+                                            Quickly find and select a PO to generate its Goods Receipt Note (GRN).
+                                        </Typography>
+                                    </Grid>
+                                </Grid>
+                            </Paper>
+
                             <Box sx={{ height: 350, width: '100%', mb: 2 }}>
                                 <DataGrid
-                                    rows={localPurchaseHistory.filter(po => (po.postatus === 'Auto Approved' || po.postatus === 'Approved'))} // In a real app we filter out POs that already have full GRNs
+                                    rows={localPurchaseHistory.filter(po => (po.postatus === 'Auto Approved' || po.postatus === 'Approved'))}
                                     columns={[
                                         { field: 'poid', headerName: 'LPO No', width: 140 },
                                         { field: 'vendorname', headerName: 'Vendor', width: 200, valueGetter: (p) => p.row.vendorname || p.row.vendor || 'N/A' },
                                         { field: 'status', headerName: 'Status', width: 150, valueGetter: () => 'Awaiting GRN' },
                                         {
                                             field: 'actions', headerName: 'Action', width: 150, renderCell: (params) => (
-                                                <Button size="small" color="secondary" variant="contained" onClick={async () => {
-                                                    setLocalGRNSelectedPO(params.row);
-                                                    try {
-                                                        const res = await ep1.get(`/api/v2/getallstorepoitemsds2?colid=${global1.colid}&poid=${params.row.poid}`);
-                                                        const poItems = res.data.data.poItems || [];
-                                                        // Extra safety: double-filter by poid on client side
-                                                        const filtered = poItems.filter(it => it.poid === params.row.poid);
-
-                                                        if (filtered.length > 0) {
-                                                            setLocalGRNItems(filtered.map(it => ({
-                                                                ...it,
-                                                                quantity: it.receiveqty || it.quantity // Default to full quantity
-                                                            })));
-                                                        } else {
-                                                            // Fallback with better metadata for older records
-                                                            setLocalGRNItems([{
-                                                                itemname: "Local Purchase Item",
-                                                                itemcode: params.row.poid,
-                                                                category: params.row.category || '-',
-                                                                vendor: params.row.vendorname || params.row.vendor || '-',
-                                                                price: params.row.price || params.row.approxAmount || 0,
-                                                                quantity: 1,
-                                                                unit: "Qty"
-                                                            }]);
-                                                        }
-                                                    } catch (e) {
-                                                        console.error(e);
-                                                        setLocalGRNItems([{
-                                                            itemname: "Failed to fetch items",
-                                                            quantity: 0
-                                                        }]);
-                                                    }
-                                                    setLocalGRNRemarks('');
-                                                    setLocalGRNModal(true);
-                                                }}>Create GRN</Button>
+                                                <Button size="small" color="secondary" variant="contained" onClick={() => handleOpenLocalGRN(params.row)}>
+                                                    Create GRN
+                                                </Button>
                                             )
                                         }
                                     ]}
@@ -2127,7 +2754,7 @@ const StoreManagerDashboardds2 = () => {
                                                 const val = params.value;
                                                 if (!val) return 'N/A';
                                                 const date = new Date(val);
-                                                return isNaN(date.getTime()) ? 'N/A' : date.toLocaleDateString('en-GB');
+                                                return isNaN(date.getTime()) ? 'N/A' : date.toLocaleString('en-GB');
                                             }
                                         },
                                         {
@@ -2378,7 +3005,7 @@ const StoreManagerDashboardds2 = () => {
                         { field: 'vendorName', headerName: 'Vendor', width: 150 },
                         { field: 'vehicleNo', headerName: 'Vehicle', width: 110 },
                         { field: 'deliveryPersonName', headerName: 'Delivery Person', width: 140 },
-                        { field: 'createdAt', headerName: 'Date', width: 100, valueFormatter: (params) => { const val = params.value; if (!val) return 'N/A'; const date = new Date(val); return isNaN(date.getTime()) ? 'N/A' : date.toLocaleDateString('en-GB'); } },
+                        { field: 'createdAt', headerName: 'Date', width: 200, valueFormatter: (params) => { const val = params.value; if (!val) return 'N/A'; const date = new Date(val); return isNaN(date.getTime()) ? 'N/A' : date.toLocaleString('en-GB'); } },
                         { field: 'actions', headerName: 'Action', width: 130, renderCell: (p) => <Button variant="contained" size="small" onClick={() => handleOpenGRNModal(p.row)}>Create GRN</Button> }
                     ];
                     const grnColumns = [
@@ -2387,12 +3014,56 @@ const StoreManagerDashboardds2 = () => {
                         { field: 'poid', headerName: 'PO ID', width: 130 },
                         { field: 'vendorName', headerName: 'Vendor', width: 150 },
                         { field: 'status', headerName: 'Status', width: 120 },
-                        { field: 'grnDate', headerName: 'GRN Date', width: 100, valueFormatter: (params) => { const val = params.value; if (!val) return 'N/A'; const date = new Date(val); return isNaN(date.getTime()) ? 'N/A' : date.toLocaleDateString('en-GB'); } },
+                        { field: 'grnDate', headerName: 'GRN Date', width: 200, valueFormatter: (params) => { const val = params.value; if (!val) return 'N/A'; const date = new Date(val); return isNaN(date.getTime()) ? 'N/A' : date.toLocaleString('en-GB'); } },
                         { field: 'actions', headerName: 'Actions', width: 120, renderCell: (p) => <Button size="small" variant="outlined" onClick={() => handlePrintGRN(p.row)}>Print GRN</Button> }
                     ];
 
                     return (
                         <Box>
+                            {/* PO Selection Dropdowns for GRN */}
+                            <Paper sx={{ p: 2, mb: 3, bgcolor: '#e3f2fd', border: '1px solid #90caf9' }}>
+                                <Grid container spacing={2} alignItems="center">
+                                    <Grid item xs={12} md={6}>
+                                        <FormControl fullWidth size="small">
+                                            <InputLabel>Select PO Number to Create GRN</InputLabel>
+                                            <Select
+                                                value=""
+                                                label="Select PO Number to Create GRN"
+                                                onChange={(e) => {
+                                                    const pass = openPassesFiltered.find(p => p.id === e.target.value);
+                                                    if (pass) handleOpenGRNModal(pass);
+                                                }}
+                                            >
+                                                {openPassesFiltered.map(p => (
+                                                    <MenuItem key={p.id} value={p.id}>
+                                                        {p.poid} - {p.vendorName || 'Unknown Vendor'} (Pass: {p.passNumber})
+                                                    </MenuItem>
+                                                ))}
+                                            </Select>
+                                        </FormControl>
+                                    </Grid>
+                                    <Grid item xs={12} md={6}>
+                                        <FormControl fullWidth size="small">
+                                            <InputLabel>Select PO Number to Print GRN</InputLabel>
+                                            <Select
+                                                value=""
+                                                label="Select PO Number to Print GRN"
+                                                onChange={(e) => {
+                                                    const grn = completedGRNs.find(g => g.id === e.target.value);
+                                                    if (grn) handlePrintGRN(grn);
+                                                }}
+                                            >
+                                                {completedGRNs.map(g => (
+                                                    <MenuItem key={g.id} value={g.id}>
+                                                        {g.poid} (GRN: {g.grnNo})
+                                                    </MenuItem>
+                                                ))}
+                                            </Select>
+                                        </FormControl>
+                                    </Grid>
+                                </Grid>
+                            </Paper>
+
                             <Typography variant="h6" gutterBottom>Open Gate Passes (GRN Pending)</Typography>
                             <Paper sx={{ height: 350, mb: 4 }}>
                                 <DataGrid rows={openPassesFiltered} columns={gpColumns} pageSizeOptions={[10]} />
@@ -2512,6 +3183,54 @@ const StoreManagerDashboardds2 = () => {
                 </DialogActions>
             </Dialog>
 
+            {/* Edit PR History Dialog */}
+            <Dialog open={openEditHistoryModal} onClose={() => setOpenEditHistoryModal(false)} maxWidth="sm" fullWidth>
+                <DialogTitle>Edit PR Record</DialogTitle>
+                <DialogContent sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    {editHistoryItem && (
+                        <>
+                            <TextField
+                                label="Item Name"
+                                fullWidth
+                                value={editHistoryItem.itemname || ''}
+                                onChange={(e) => setEditHistoryItem({ ...editHistoryItem, itemname: e.target.value })}
+                            />
+                            <TextField
+                                label="Quantity"
+                                type="number"
+                                fullWidth
+                                value={editHistoryItem.quantity || ''}
+                                onChange={(e) => setEditHistoryItem({ ...editHistoryItem, quantity: e.target.value })}
+                            />
+                            <TextField
+                                label="Unit"
+                                fullWidth
+                                value={editHistoryItem.unit || ''}
+                                onChange={(e) => setEditHistoryItem({ ...editHistoryItem, unit: e.target.value })}
+                            />
+                            <TextField
+                                label="Remarks"
+                                fullWidth
+                                multiline
+                                rows={2}
+                                value={editHistoryItem.remarks || ''}
+                                onChange={(e) => setEditHistoryItem({ ...editHistoryItem, remarks: e.target.value })}
+                            />
+                            <TextField
+                                label="Make/Size"
+                                fullWidth
+                                value={editHistoryItem.make || ''}
+                                onChange={(e) => setEditHistoryItem({ ...editHistoryItem, make: e.target.value })}
+                            />
+                        </>
+                    )}
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setOpenEditHistoryModal(false)}>Cancel</Button>
+                    <Button onClick={handleSaveEditHistory} variant="contained" color="primary">Save Changes</Button>
+                </DialogActions>
+            </Dialog>
+
             {/* Bulk Upload Error Dialog */}
             <Dialog open={openBulkErrorModal} onClose={() => setOpenBulkErrorModal(false)} maxWidth="sm" fullWidth>
                 <DialogTitle sx={{ bgcolor: 'error.main', color: 'white' }}>Bulk Upload Issues Found</DialogTitle>
@@ -2529,6 +3248,39 @@ const StoreManagerDashboardds2 = () => {
                 </DialogContent>
                 <DialogActions>
                     <Button onClick={() => setOpenBulkErrorModal(false)} variant="contained" color="primary">Close</Button>
+                </DialogActions>
+            </Dialog>
+            {/* Local PO Print Modal */}
+            <Dialog open={isLocalPrintModalOpen} onClose={() => setIsLocalPrintModalOpen(false)} maxWidth="lg" fullWidth>
+                <DialogTitle>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Typography variant="h6">Print Local Purchase Order</Typography>
+                        <Box>
+                            <Button variant="contained" color="secondary" onClick={() => window.print()} sx={{ mr: 1 }}>
+                                🖨️ Print Now
+                            </Button>
+                            <Button onClick={() => setIsLocalPrintModalOpen(false)}>Close</Button>
+                        </Box>
+                    </Box>
+                </DialogTitle>
+                <DialogContent dividers>
+                    {printPoData && (
+                        <Box sx={{ bgcolor: 'white', p: 1 }}>
+                            <POInvoiceTemplate2
+                                poData={printPoData}
+                                poItems={printPoItems}
+                                vendorData={printVendorData}
+                                instName={global1.instName}
+                                instAddress={global1.instAddress}
+                                instPhone={global1.instPhone}
+                                instShortName={global1.instShortName}
+                            />
+                        </Box>
+                    )}
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setIsLocalPrintModalOpen(false)}>Cancel</Button>
+                    <Button variant="contained" color="secondary" onClick={() => window.print()}>Confirm & Print</Button>
                 </DialogActions>
             </Dialog>
         </Box >

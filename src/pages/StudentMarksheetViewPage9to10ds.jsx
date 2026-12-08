@@ -176,12 +176,17 @@ const StudentMarksheetViewPage9to10ds = () => {
 
 
     const loadImageAsync = (url) => {
+        const resolvedUrl = String(url || '').trim();
         return new Promise((resolve) => {
+            if (!resolvedUrl) {
+                resolve(null);
+                return;
+            }
             const img = new Image();
-            img.crossOrigin = 'Anonymous';
+            img.crossOrigin = 'anonymous';
             img.onload = () => resolve(img);
             img.onerror = () => resolve(null);
-            img.src = url;
+            img.src = resolvedUrl;
         });
     };
 
@@ -227,15 +232,38 @@ const StudentMarksheetViewPage9to10ds = () => {
         // Helper to format date dd/mm/yyyy
         const formatDate = (dateString, includeDay = false) => {
             if (!dateString) return "";
-            const date = new Date(dateString);
-            if (isNaN(date.getTime())) return dateString; // Return as is if invalid
-            const day = String(date.getDate()).padStart(2, '0');
-            const month = String(date.getMonth() + 1).padStart(2, '0');
-            const year = date.getFullYear();
+            const parseDateParts = (value) => {
+                const text = String(value).trim();
+                const ymdMatch = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+                if (ymdMatch) {
+                    return { year: Number(ymdMatch[1]), month: Number(ymdMatch[2]), day: Number(ymdMatch[3]) };
+                }
+                const dmyMatch = text.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+                if (dmyMatch) {
+                    return { year: Number(dmyMatch[3]), month: Number(dmyMatch[2]), day: Number(dmyMatch[1]) };
+                }
+                const parsed = new Date(text);
+                if (isNaN(parsed.getTime())) return null;
+                return { year: parsed.getFullYear(), month: parsed.getMonth() + 1, day: parsed.getDate() };
+            };
+
+            const parts = parseDateParts(dateString);
+            if (!parts) return dateString;
+            const localDate = new Date(parts.year, parts.month - 1, parts.day);
+            if (
+                localDate.getFullYear() !== parts.year ||
+                localDate.getMonth() !== parts.month - 1 ||
+                localDate.getDate() !== parts.day
+            ) {
+                return dateString;
+            }
+            const day = String(parts.day).padStart(2, '0');
+            const month = String(parts.month).padStart(2, '0');
+            const year = parts.year;
 
             if (includeDay) {
                 const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-                const dayName = daysOfWeek[date.getDay()];
+                const dayName = daysOfWeek[localDate.getDay()];
                 return `${day}/${month}/${year}, ${dayName}`;
             }
             return `${day}/${month}/${year}`;
@@ -395,7 +423,7 @@ const StudentMarksheetViewPage9to10ds = () => {
         drawRect(450, 150, 100, 120, { lineWidth: 1 });
         if (pdfData.profile?.photo) {
             try {
-                const photoUrl = pdfData.profile.photo.startsWith('http') ? pdfData.profile.photo : `${ep1.defaults.baseURL}/${pdfData.profile.photo}`;
+                const photoUrl = pdfData.profile.photo;
                 const photoImg = await loadImageAsync(photoUrl);
                 if (photoImg) {
                     doc.addImage(photoImg, 'JPEG', 451, 151, 98, 118);
@@ -781,14 +809,6 @@ const StudentMarksheetViewPage9to10ds = () => {
         });
         dy += 30;
 
-        const t1Weighted = gT1Obt * 0.5;
-        const t2Weighted = gT2Obt * 0.5;
-        const grandTot = t1Weighted + t2Weighted;
-        const maxPossPerTerm = mainSubjects.length * 100; // Best 5
-        const grandMax = maxPossPerTerm;
-        const overallPerc = grandMax > 0 ? (grandTot / grandMax) * 100 : 0;
-        const rank = hasFailure ? '-' : (pdfData.rank || '-');
-
         const calculateOverallGrade = (percentage) => {
             const pct = Math.round(percentage * 100) / 100;
             if (pct >= 91) return 'A1';
@@ -801,9 +821,24 @@ const StudentMarksheetViewPage9to10ds = () => {
             return 'E';
         };
 
+        const t1Weighted = pdfData.term1TotalWeighted !== undefined
+            ? Number(pdfData.term1TotalWeighted)
+            : gT1Obt * 0.5;
+        const t2Weighted = pdfData.term2TotalWeighted !== undefined
+            ? Number(pdfData.term2TotalWeighted)
+            : gT2Obt * 0.5;
+        const grandTot = pdfData.grandTotal !== undefined
+            ? Number(pdfData.grandTotal)
+            : t1Weighted + t2Weighted;
+        const grandMax = mainSubjects.length * 100;
+        const overallPerc = pdfData.percentage !== undefined
+            ? Number(pdfData.percentage)
+            : (grandMax > 0 ? (grandTot / grandMax) * 100 : 0);
+        const rank = (hasFailure || pdfData.studentHasFail) ? '-' : (pdfData.rank || '-');
+
         // Align the grade with the printed percentage (2 decimal places)
         const displayPerc = parseFloat(overallPerc.toFixed(2));
-        const overallGradeStr = calculateOverallGrade(displayPerc);
+        const overallGradeStr = pdfData.overallGrade || calculateOverallGrade(displayPerc);
 
         const faVals = [
             t1Weighted.toFixed(1),
@@ -938,27 +973,33 @@ const StudentMarksheetViewPage9to10ds = () => {
         drawRect(cX, cy, cW, 25, { lineWidth: 1, fillColor: [240, 240, 240] });
         drawCenteredText("CLASS TEACHER'S REMARKS", cX, cy, cW, 25, 12, true);
         cy += 25;
-        const remH3 = 100; // Increased box size
+        const remH3 = 130;
         drawRect(cX, cy, cW, remH3, { lineWidth: 1 });
         const remarks = pdfParams.remarksTerm1 || pdfData.remarks || "";
         if (remarks) {
             doc.setFont("helvetica", "normal");
+            doc.setFontSize(11);
             const lines = doc.splitTextToSize(remarks, cW - 20);
-            const maxLines = Math.floor((remH3 - 10) / 12);
-            doc.text(lines.slice(0, maxLines), cX + 10, cy + 20);
+            const lineHeight = 13;
+            const startY = cy + 18;
+            const maxLines = Math.floor((remH3 - 26) / lineHeight);
+            lines.slice(0, maxLines).forEach((line, index) => {
+                doc.text(line, cX + 10, startY + (index * lineHeight));
+            });
         }
         cy += remH3 + 30;
 
         // Details of Promotion
         drawText("Congratulations ,Promoted to class:", 30, cy, 12);
-        drawLine(240, cy + 2, 550, cy + 2, 1);
+        drawLine(205, cy + 2, 550, cy + 2, 1);
         drawText(pdfParams.promotedToClass || "", 250, cy, 12, true);
 
         cy += 30;
         drawText("New Session Begins on:", 30, cy, 12);
         const sessionDate = formatDate(pdfParams.newSessionDate, true);
-        drawText(`Date & Day:   ${sessionDate}`, 180, cy, 12, true);
-        drawLine(220, cy + 2, 550, cy + 2, 1);
+        drawText("Date & Day:", 180, cy, 12, true);
+        drawText(sessionDate, 260, cy, 12, true);
+        drawLine(180, cy + 2, 550, cy + 2, 1);
 
         // Exam I/C & Principal Slgnatures (Bottom of Page 3)
         cy = 750;
@@ -1022,9 +1063,12 @@ const StudentMarksheetViewPage9to10ds = () => {
 
         // Legend for grace marks
         gY += 25; 
-        drawText("Abbreviations - ", centerX - 40, gY, 12, true, [0, 0, 0], 'left');
-        drawText("*- Passed by Grace", centerX - 40, gY + 15, 11, false, [0, 0, 0], 'left');
-        drawText("AB - Absent", centerX - 40, gY + 30, 11, false, [0, 0, 0], 'left');
+        const legendX = 50;
+        drawText("Abbreviations - ", legendX, gY, 12, true, [0, 0, 0], 'left');
+        drawText("*- Passed by Grace", legendX, gY + 15, 11, false, [0, 0, 0], 'left');
+        drawText("AB - Absent", legendX, gY + 30, 11, false, [0, 0, 0], 'left');
+        drawText("Th - Theory", legendX, gY + 45, 11, false, [0, 0, 0], 'left');
+        drawText("P - Practical", legendX, gY + 60, 11, false, [0, 0, 0], 'left');
 
         // Footer Quote
         doc.setFontSize(14);

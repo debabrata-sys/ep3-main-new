@@ -7,12 +7,12 @@ import { DataGrid } from "@mui/x-data-grid";
 import {
     BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer, Legend, Cell
 } from "recharts";
-import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import autoTable from "jspdf-autotable";
 import global1 from "./global1.js";
+import { addPdfReportHeader, createReportWorkbook, formatReportDateRange, writeReportWorkbook } from "../utils/crmReportExport.js";
 import FilterAltIcon from '@mui/icons-material/FilterAlt';
 import DownloadIcon from '@mui/icons-material/Download';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
@@ -28,6 +28,13 @@ const CrmdsSourceWiseEnhancedReport = () => {
     const [loading, setLoading] = useState(false);
     const chartRef = useRef();
     const colid = global1.colid;
+    const totalLeads = summary.reduce((total, row) => total + (Number(row.leads) || 0), 0);
+    const totalAdmissions = summary.reduce((total, row) => total + (Number(row.admissions) || 0), 0);
+    const totalConversion = totalLeads > 0 ? ((totalAdmissions / totalLeads) * 100).toFixed(2) + "%" : "0.00%";
+    const reportFilters = {
+        "Date Range": formatReportDateRange(startDate, endDate),
+        "Admission Stages": finalStageNames.length ? finalStageNames.join(", ") : "Configured final stages"
+    };
 
     const generateReport = async () => {
         setLoading(true);
@@ -48,33 +55,37 @@ const CrmdsSourceWiseEnhancedReport = () => {
 
     const exportExcel = () => {
         if (!summary.length) return alert("No data");
-        const exportData = summary.map(d => {
-            const row = {
-                "Source": d.source,
-                "Total Leads": d.leads,
-                "Admissions": d.admissions,
-                "Conversion %": d.conversionPercent + "%"
-            };
-            allStages.forEach(stage => {
-                row[stage] = d.stageCounts?.[stage] || 0;
-            });
-            return row;
+        const headers = ["Source", "Total Leads", "Admissions", "Conversion %", ...allStages];
+        const rows = summary.map(d => [
+            d.source,
+            d.leads,
+            d.admissions,
+            `${d.conversionPercent}%`,
+            ...allStages.map(stage => d.stageCounts?.[stage] || 0)
+        ]);
+        const totalRow = [
+            "Total",
+            totalLeads,
+            totalAdmissions,
+            totalConversion,
+            ...allStages.map(stage => summary.reduce((total, row) => total + (row.stageCounts?.[stage] || 0), 0))
+        ];
+        const workbook = createReportWorkbook({
+            title: "Source Wise Lead Report",
+            sheetName: "Source Wise Enhanced",
+            filters: reportFilters,
+            headers,
+            rows,
+            totalRow
         });
-        const worksheet = XLSX.utils.json_to_sheet(exportData);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "Source Wise Enhanced");
-        saveAs(new Blob([XLSX.write(workbook, { bookType: "xlsx", type: "array" })], { type: "application/octet-stream" }), "Source_Wise_Leads.xlsx");
+        saveAs(new Blob([writeReportWorkbook(workbook)], { type: "application/octet-stream" }), "Source_Wise_Leads.xlsx");
     };
 
     const exportPDF = async () => {
         if (!summary.length) return alert("No data to export");
         const pdf = new jsPDF("p", "mm", "a4");
 
-        pdf.setFontSize(22);
-        pdf.setTextColor(67, 56, 202);
-        pdf.text("Source Wise Lead Report (Enhanced)", 14, 20);
-        
-        let currentY = 35;
+        let currentY = addPdfReportHeader(pdf, "Source Wise Lead Report", reportFilters, [245, 158, 11]);
 
         if (chartRef.current) {
             await new Promise(resolve => setTimeout(resolve, 800));
@@ -95,7 +106,15 @@ const CrmdsSourceWiseEnhancedReport = () => {
                 r.conversionPercent + "%",
                 ...allStages.map(stage => r.stageCounts?.[stage] || 0)
             ]),
+            foot: [[
+                "Total",
+                totalLeads,
+                totalAdmissions,
+                totalConversion,
+                ...allStages.map(stage => summary.reduce((total, row) => total + (row.stageCounts?.[stage] || 0), 0))
+            ]],
             headStyles: { fillColor: [245, 158, 11] },
+            footStyles: { fillColor: [245, 158, 11], textColor: 255, fontStyle: "bold" },
             styles: { fontSize: 8 }
         });
         pdf.save("Source_Wise_Leads.pdf");

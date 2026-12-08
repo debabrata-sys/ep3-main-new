@@ -52,14 +52,14 @@ const FacultyRequestStatusds2 = () => {
         try {
             const configRes = await ep1.get(`/api/v2/getprconfigds2?colid=${global1.colid}`);
             const instConfig = configRes.data?.data || {};
-            
+
             const printWindow = window.open('', '', 'width=900,height=700');
             const container = printWindow.document.createElement('div');
             printWindow.document.body.appendChild(container);
 
             const root = createRoot(container);
             root.render(
-                <FacultyRequisitionPrintTemplate 
+                <FacultyRequisitionPrintTemplate
                     items={itemsToPrint}
                     instituteName={instConfig.institutionname}
                     instituteAddress={instConfig.address}
@@ -128,10 +128,10 @@ const FacultyRequestStatusds2 = () => {
                 <Typography variant="h4" gutterBottom>
                     My Requisition Status
                 </Typography>
-                <Button 
-                    variant="contained" 
-                    color="primary" 
-                    onClick={handlePrint} 
+                <Button
+                    variant="contained"
+                    color="primary"
+                    onClick={handlePrint}
                     disabled={selectedRows.length === 0}
                 >
                     Print Selected ({selectedRows.length})

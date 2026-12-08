@@ -1,16 +1,17 @@
 import React from 'react';
 import { Box } from '@mui/material';
 
-const PRTemplate2 = ({ requestData, items, prNumber, instituteName, instituteAddress, institutePhone, createdByName }) => {
+const PRTemplate2 = ({ requestData, items, prNumber, instituteName, instituteAddress, institutePhone, createdByName, prRemarks, assignedToName }) => {
 
     const formatDate = (dateString) => {
-        if (!dateString) return new Date().toLocaleDateString('en-GB'); // DD/MM/YYYY
-        return new Date(dateString).toLocaleDateString('en-GB');
+        if (!dateString) return new Date().toLocaleString('en-GB');
+        return new Date(dateString).toLocaleString('en-GB');
     };
 
     // Data Source: items array takes precedence, fallback to requestData (single)
     const dataItems = (items && items.length > 0) ? items : [requestData];
     const prDate = dataItems[0]?.reqdate ? formatDate(dataItems[0].reqdate) : formatDate(new Date());
+    const assignedDate = dataItems[0]?.assignedDate || dataItems[0]?.assignedAt || dataItems[0]?.assignmentDate;
 
     return (
         <Box sx={{
@@ -120,7 +121,15 @@ const PRTemplate2 = ({ requestData, items, prNumber, instituteName, instituteAdd
                     <div className="dashed-line"></div>
 
                     <div className="mb-2">
-                        <strong>Remark : </strong> {dataItems[0]?.description || '---'}
+                        <strong>Remark : </strong> {prRemarks || dataItems[0]?.prRemarks || dataItems[0]?.remarks || '---'}
+                    </div>
+
+                    <div className="mb-2">
+                        <strong>Assigned To : </strong> {assignedToName || dataItems[0]?.assignedToName || '---'}
+                    </div>
+
+                    <div className="mb-2">
+                        <strong>Assigned Date & Time : </strong> {assignedDate ? formatDate(assignedDate) : '---'}
                     </div>
 
                     <div className="dashed-line"></div>

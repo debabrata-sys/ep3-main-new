@@ -29,33 +29,28 @@ import {
   CheckCircle as AttendIcon,
   Refresh as RefreshIcon,
   Search as SearchIcon,
+  FileDownload as FileDownloadIcon,
 } from "@mui/icons-material";
 import {
   DataGrid,
   GridToolbarContainer,
   GridToolbarQuickFilter,
-  GridToolbarExport,
 } from "@mui/x-data-grid";
 import { useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
-import * as XLSX from 'xlsx';
 import ep1 from "../api/ep1";
 import global1 from "./global1";
+import { saveAs } from "file-saver";
+import {
+  createReportWorkbook,
+  formatReportDateRange,
+  writeReportWorkbook,
+} from "../utils/crmReportExport";
 
-const CustomToolbar = ({ onExport }) => {
+const CustomToolbar = () => {
   return (
     <GridToolbarContainer sx={{ p: 1 }}>
       <GridToolbarQuickFilter debounceMs={500} />
-      <Box sx={{ flexGrow: 1 }} />
-      <Button
-        size="small"
-        onClick={onExport}
-        startIcon={<RefreshIcon />} // Using standard icon for now or just generic
-        sx={{ mr: 1 }}
-      >
-        Export All (Filtered)
-      </Button>
-      <GridToolbarExport />
     </GridToolbarContainer>
   );
 };
@@ -80,12 +75,9 @@ const CrmQueueSystemds = () => {
   const [sources, setSources] = useState([]);
 
   const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "success" });
+  const canExport = global1.role !== "CampusCounselor";
 
-  const [openAssignDialog, setOpenAssignDialog] = useState(false);
-  const [selectedLeadId, setSelectedLeadId] = useState(null);
-  const [counselorOptions, setCounselorOptions] = useState([]);
-  const [counselorLoading, setCounselorLoading] = useState(false);
-  const [selectedCounselor, setSelectedCounselor] = useState(null);
+
 
   useEffect(() => {
     fetchMetadata();
@@ -143,102 +135,102 @@ const CrmQueueSystemds = () => {
     setLoading(false);
   };
 
-  const handleSearchCounselors = async (query) => {
-    if (!query) {
-      setCounselorOptions([]);
-      return;
-    }
-    setCounselorLoading(true);
+  const buildQueueParams = (page = 1, pageSize = paginationModel.pageSize) => ({
+    colid: global1.colid,
+    user: global1.user,
+    role: global1.role,
+    ignoreUserFilter: true,
+    attendentstatus: tabValue === 0 ? "No" : "Yes",
+    landing_page_slug: "campus-enquiry-tuhw3c",
+    ...filters,
+    page,
+    pageSize,
+  });
+
+  const exportLeads = async () => {
     try {
-      const res = await ep1.get("/api/v2/searchusersds", {
-        params: { colid: global1.colid, query },
+      const pageSize = Math.max(totalRows, leads.length, 1000);
+      const res = await ep1.get("/api/v2/getallleadsds", {
+        params: buildQueueParams(1, pageSize),
       });
-      if (res.data.success) {
-        setCounselorOptions(res.data.data);
+
+      if (!res.data.success) {
+        showSnackbar("Failed to export leads", "error");
+        return;
       }
+
+      const exportRows = res.data.data || [];
+      if (!exportRows.length) {
+        showSnackbar("No data to export", "warning");
+        return;
+      }
+
+      const headers = [
+        "Score",
+        "Name",
+        "Phone",
+        "Email",
+        "Category",
+        "Program",
+        "City",
+        "State",
+        "Source",
+        "Assigned To",
+        "Stage",
+        "Created Date",
+      ];
+      const rows = exportRows.map((lead) => [
+        lead.lead_score || 0,
+        lead.name || "",
+        lead.phone || "",
+        lead.email || "",
+        lead.category || "",
+        lead.program || "",
+        lead.city || "",
+        lead.state || "",
+        lead.source || "",
+        lead.assignedto || "",
+        lead.pipeline_stage || "",
+        lead.createdAt ? dayjs(lead.createdAt).format("DD/MM/YYYY") : "",
+      ]);
+
+      const workbook = createReportWorkbook({
+        title: "Lead Queue Export",
+        sheetName: "Lead Queue",
+        filters: {
+          "Queue Status": tabValue === 0 ? "Waiting Queue" : "Attended List",
+          "Date Range": formatReportDateRange(filters.startDate, filters.endDate),
+          "Search": filters.search || "All",
+          "Source": filters.source,
+          "Category": filters.category,
+          "Role": global1.role || "All",
+        },
+        headers,
+        rows,
+        totalRow: [`Total Leads: ${exportRows.length}`, "", "", "", "", "", "", "", "", "", "", ""],
+      });
+
+      const buffer = writeReportWorkbook(workbook);
+      saveAs(new Blob([buffer], { type: "application/octet-stream" }), "Lead_Queue_Export.xlsx");
     } catch (err) {
-      console.error("Error searching counselors:", err);
+      console.error("Error exporting leads:", err);
+      showSnackbar("Failed to export leads", "error");
     }
-    setCounselorLoading(false);
   };
 
-  const handleOpenAssignDialog = (id) => {
-    setSelectedLeadId(id);
-    setSelectedCounselor(null);
-    setOpenAssignDialog(true);
-  };
-
-  const handleMarkAttended = async () => {
-    if (!selectedCounselor) {
-      showSnackbar("Please select a counselor to assign to", "error");
-      return;
-    }
-
-    try {
-      const payload = {
-        id: selectedLeadId,
-        attendername: global1.name,
-        attenderemail: global1.user,
-        assignedto: selectedCounselor.email,
-      };
-      const res = await ep1.post("/api/v2/markleadasattendedds", payload);
-      if (res.data.success) {
-        showSnackbar("Lead marked as attended and assigned", "success");
-        setOpenAssignDialog(false);
-        fetchLeads(); // Refresh list
+  const handleViewLead = async (leadId) => {
+    if (global1.role === "CampusCounselor") {
+      try {
+        await ep1.post("/api/v2/markleadasattendedds", {
+          id: leadId,
+          attendername: global1.name,
+          attenderemail: global1.user,
+        });
+      } catch (err) {
+        console.error("Error marking lead attended on view:", err);
       }
-    } catch (err) {
-      console.error("Error marking lead attended:", err);
-      showSnackbar("Failed to update status", "error");
     }
-  };
-
-  const handleExport = async () => {
-    setLoading(true);
-    try {
-      // Fetch a large number of rows for export, matching current filters
-      const params = {
-        colid: global1.colid,
-        user: global1.user,
-        role: global1.role,
-        attendentstatus: tabValue === 0 ? "No" : "Yes",
-        landing_page_slug: "campus-enquiry-tuhw3c", // Hardcoded per requirements
-        ...filters,
-        page: 1,
-        pageSize: 10000, // Fetch up to 10k rows for export
-      };
-
-      const res = await ep1.get("/api/v2/getallleadsds", { params });
-      if (res.data.success && res.data.data.length > 0) {
-        const dataToExport = res.data.data.map(lead => ({
-          Name: lead.name,
-          Phone: lead.phone,
-          Email: lead.email,
-          Category: lead.category,
-          Program: lead.program,
-          Source: lead.source,
-          Stage: lead.pipeline_stage,
-          City: lead.city,
-          State: lead.state,
-          Score: lead.lead_score,
-          AssignedTo: lead.assignedto,
-          Attended: lead.attendentstatus || "No",
-          CreatedAt: dayjs(lead.createdAt).format("DD MMM YYYY")
-        }));
-
-        const ws = XLSX.utils.json_to_sheet(dataToExport);
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, "Leads");
-        XLSX.writeFile(wb, `Leads_Queue_${tabValue === 0 ? "Waiting" : "Attended"}_${dayjs().format("YYYY-MM-DD")}.xlsx`);
-        showSnackbar("Export successful", "success");
-      } else {
-        showSnackbar("No data to export", "info");
-      }
-    } catch (err) {
-      console.error("Export error:", err);
-      showSnackbar("Failed to export data", "error");
-    }
-    setLoading(false);
+    navigate(`/leaddetailds/${leadId}`);
   };
 
   const showSnackbar = (message, severity) => {
@@ -297,22 +289,11 @@ const CrmQueueSystemds = () => {
       sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: "flex", gap: 1 }}>
-          {tabValue === 0 && (
-            <Tooltip title="Mark Attended & Assign">
-              <IconButton
-                size="small"
-                color="success"
-                onClick={() => handleOpenAssignDialog(params.row._id)}
-              >
-                <AttendIcon />
-              </IconButton>
-            </Tooltip>
-          )}
           <Tooltip title="View Details">
             <IconButton
               size="small"
               color="primary"
-              onClick={() => navigate(`/leaddetailds/${params.row._id}`)}
+              onClick={() => handleViewLead(params.row._id)}
             >
               <ViewIcon />
             </IconButton>
@@ -333,14 +314,27 @@ const CrmQueueSystemds = () => {
             Manage lead arrivals and counselings in real-time
           </Typography>
         </Box>
-        <Button
-          variant="outlined"
-          startIcon={<RefreshIcon />}
-          onClick={() => fetchLeads()}
-          disabled={loading}
-        >
-          Refresh
-        </Button>
+        <Box sx={{ display: "flex", gap: 1 }}>
+          {canExport && (
+            <Button
+              variant="outlined"
+              color="success"
+              startIcon={<FileDownloadIcon />}
+              onClick={exportLeads}
+              disabled={loading}
+            >
+              Export
+            </Button>
+          )}
+          <Button
+            variant="outlined"
+            startIcon={<RefreshIcon />}
+            onClick={() => fetchLeads()}
+            disabled={loading}
+          >
+            Refresh
+          </Button>
+        </Box>
       </Box>
 
       {/* Filters Section */}
@@ -464,7 +458,7 @@ const CrmQueueSystemds = () => {
             paginationModel={paginationModel}
             onPaginationModelChange={(newModel) => setPaginationModel(newModel)}
             slots={{
-              toolbar: () => <CustomToolbar onExport={handleExport} />
+              toolbar: CustomToolbar
             }}
             pageSizeOptions={[10, 25, 50, 100]}
             sx={{
@@ -492,49 +486,7 @@ const CrmQueueSystemds = () => {
         </Alert>
       </Snackbar>
 
-      <Dialog open={openAssignDialog} onClose={() => setOpenAssignDialog(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Assign and Mark Attended</DialogTitle>
-        <DialogContent>
-          <Box sx={{ mt: 2 }}>
-            <Typography variant="body2" color="textSecondary" gutterBottom>
-              Select a Counselor to assign this lead to before marking it as attended.
-            </Typography>
-            <Autocomplete
-              options={counselorOptions}
-              getOptionLabel={(option) => `${option.name} (${option.email})`}
-              loading={counselorLoading}
-              onInputChange={(event, newInputValue) => {
-                handleSearchCounselors(newInputValue);
-              }}
-              onChange={(event, newValue) => {
-                setSelectedCounselor(newValue);
-              }}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Search Counselor"
-                  variant="outlined"
-                  InputProps={{
-                    ...params.InputProps,
-                    endAdornment: (
-                      <React.Fragment>
-                        {counselorLoading ? <CircularProgress color="inherit" size={20} /> : null}
-                        {params.InputProps.endAdornment}
-                      </React.Fragment>
-                    ),
-                  }}
-                />
-              )}
-            />
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpenAssignDialog(false)}>Cancel</Button>
-          <Button onClick={handleMarkAttended} variant="contained" color="primary">
-            Confirm Assignment
-          </Button>
-        </DialogActions>
-      </Dialog>
+
     </Container>
   );
 };

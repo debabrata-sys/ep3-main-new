@@ -76,7 +76,15 @@ const CreateUserdsnov17 = () => {
     cbseno: "",
     comments: "",
     expotoken: "",
-    institution: ""
+    institution: "",
+    fathermobile: "",
+    fatheremail: "",
+    counteryname: "",
+    state: "",
+    district: "",
+    pincode: "",
+    board: "",
+    husbendname: ""
   });
 
   const handleChange = (e) => {
@@ -285,6 +293,15 @@ const CreateUserdsnov17 = () => {
                 onChange={handleChange}
               />
             </Grid>
+            <Grid item xs={12} sm={6} md={4}>
+              <TextField
+                fullWidth
+                label="Husband's Name"
+                name="husbendname"
+                value={formData.husbendname}
+                onChange={handleChange}
+              />
+            </Grid>
           </Grid>
 
           {/* ACADEMIC INFORMATION */}
@@ -431,6 +448,15 @@ const CreateUserdsnov17 = () => {
                 onChange={handleChange}
               />
             </Grid>
+            <Grid item xs={12} sm={6} md={4}>
+              <TextField
+                fullWidth
+                label="Board"
+                name="board"
+                value={formData.board}
+                onChange={handleChange}
+              />
+            </Grid>
           </Grid>
 
           {/* FAMILY INFORMATION */}
@@ -449,12 +475,22 @@ const CreateUserdsnov17 = () => {
               />
             </Grid>
 
-            <Grid item xs={12} sm={6}>
+            <Grid item xs={12} sm={6} md={4}>
               <TextField
                 fullWidth
-                label="Mother's Name"
-                name="mothername"
-                value={formData.mothername}
+                label="Father's Mobile"
+                name="fathermobile"
+                value={formData.fathermobile}
+                onChange={handleChange}
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={6} md={4}>
+              <TextField
+                fullWidth
+                label="Father's Email"
+                name="fatheremail"
+                value={formData.fatheremail}
                 onChange={handleChange}
               />
             </Grid>
@@ -467,6 +503,46 @@ const CreateUserdsnov17 = () => {
                 multiline
                 rows={2}
                 value={formData.address}
+                onChange={handleChange}
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="Country"
+                name="counteryname"
+                value={formData.counteryname}
+                onChange={handleChange}
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="State"
+                name="state"
+                value={formData.state}
+                onChange={handleChange}
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="District"
+                name="district"
+                value={formData.district}
+                onChange={handleChange}
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="Pincode"
+                name="pincode"
+                value={formData.pincode}
                 onChange={handleChange}
               />
             </Grid>

@@ -1,7 +1,12 @@
-import React, { useRef } from 'react';
-import { Box, Typography, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, Grid } from '@mui/material';
+import React from 'react';
 
-const POInvoiceTemplate2 = ({ poData, poItems, vendorData, instName, instAddress, instPhone, instShortName, isAmendment, notes, terms }) => {
+const POInvoiceTemplate2 = ({ poData, poItems, vendorData, instName, instAddress, instPhone, instShortName, globalMake, isAmendment, notes, terms }) => {
+    const vendorName = vendorData?.vendorname || vendorData?.name || poData?.vendor || "VENDOR NAME";
+    const vendorAddress = vendorData?.address || vendorData?.vendorAddress || poData?.vendorAddress || "";
+    const vendorCityState = [vendorData?.city, vendorData?.state].filter(Boolean).join(', ');
+    const vendorContact = vendorData?.mobileno || vendorData?.mobile || vendorData?.phone || vendorData?.contact || poData?.mobileno || poData?.vendorContact || "";
+    const vendorGst = vendorData?.gst || vendorData?.gstin || vendorData?.gstno || poData?.gst || "";
+
     // Helper to convert number to words (Simplified)
     const numberToWords = (num) => {
         if (!num) return '';
@@ -24,16 +29,13 @@ const POInvoiceTemplate2 = ({ poData, poItems, vendorData, instName, instAddress
     };
 
     const formatDate = (dateString) => {
-        if (!dateString) return new Date().toLocaleDateString('en-GB');
-        return new Date(dateString).toLocaleDateString('en-GB');
+        if (!dateString) return new Date().toLocaleString('en-GB');
+        return new Date(dateString).toLocaleString('en-GB');
     };
 
     // Calculations
     const totalAmount = poItems.reduce((acc, item) => acc + (Number(item.quantity) * Number(item.price)), 0);
 
-    // Calculate total tax from items (assuming item.gst/sgst/cgst/igst populated or derive from totals)
-    // We stored 'total' (Line Total) and 'price' (Base Price) and 'quantity'.
-    // Tax = Line Total - (Base Price * Qty)
     const totalTaxAmount = poItems.reduce((acc, item) => {
         const lineBase = Number(item.price) * Number(item.quantity);
         const lineTotal = Number(item.total);
@@ -41,162 +43,186 @@ const POInvoiceTemplate2 = ({ poData, poItems, vendorData, instName, instAddress
     }, 0);
 
     const grandTotal = totalAmount + totalTaxAmount;
+    const hasDimension = poItems.some((item) => String(item.dimension || '').trim());
 
     return (
-        <Box sx={{
-            p: 4,
+        <div style={{
+            padding: '20px',
             backgroundColor: 'white',
             color: 'black',
             fontFamily: 'Arial, sans-serif',
-            '@media print': {
-                p: 0,
-                boxShadow: 'none',
-                width: '100%',
-            }
+            fontSize: '12px'
         }} id="printable-po-area">
+            <style>
+                {`
+                    @media print {
+                        @page { size: A4; margin: 10mm; }
+                        body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                        .po-no-break { break-inside: avoid; page-break-inside: avoid; }
+                        .po-table th, .po-table td { border: 1px solid #000 !important; }
+                    }
+                    .po-table { border-collapse: collapse; width: 100%; table-layout: fixed; border: 1px solid black; }
+                    .po-table th, .po-table td { border: 1px solid #000; padding: 4px 6px; vertical-align: top; word-break: break-word; }
+                    .border-box { border: 1px solid black; }
+                    .flex-between { display: flex; justify-content: space-between; }
+                    .bold { font-weight: bold; }
+                    .mb-2 { margin-bottom: 16px; }
+                    .mt-1 { margin-top: 8px; }
+                    .mt-2 { margin-top: 16px; }
+                    .p-1 { padding: 8px; }
+                    .p-2 { padding: 16px; }
+                    .text-center { text-align: center; }
+                    .ml-4 { margin-left: 32px; }
+                `}
+            </style>
 
             {/* Header */}
-            <Box sx={{ border: '1px solid black', p: 1, mb: 2, textAlign: 'center' }}>
-                <Typography variant="h5" sx={{ fontWeight: 'bold' }}>{instName || "PEOPLE'S PUBLIC SCHOOL"}</Typography>
-                <Typography sx={{ fontSize: '0.9rem' }}>{instAddress || "BHANPUR, KAROND BYPASS ROAD, BHOPAL (M.P.) - 462010"}</Typography>
-                <Typography sx={{ fontSize: '0.9rem' }}>Phone: {instPhone || "(0755) 4005170"}</Typography>
-                <Typography variant="h6" sx={{ textDecoration: 'underline', mt: 1, fontWeight: 'bold' }}>
+            <div className="border-box p-1 mb-2 text-center">
+                <div style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{instName || "PEOPLE'S PUBLIC SCHOOL"}</div>
+                <div style={{ fontSize: '0.9rem' }}>{instAddress || "BHANPUR, KAROND BYPASS ROAD, BHOPAL (M.P.) - 462010"}</div>
+                <div style={{ fontSize: '0.9rem' }}>Phone: {instPhone || "(0755) 4005170"}</div>
+                <div style={{ fontSize: '1.25rem', textDecoration: 'underline', marginTop: '8px', fontWeight: 'bold' }}>
                     {isAmendment ? "AMENDMENT OF PURCHASE ORDER" : "PURCHASE ORDER"}
-                </Typography>
+                </div>
 
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 2, px: 2 }}>
-                    <Typography sx={{ fontSize: '0.9rem' }}>Ref. No. PO/{new Date().getFullYear()}-{new Date().getFullYear() + 1}/{poData?.poid || '---'}</Typography>
-                    <Typography sx={{ fontSize: '0.9rem' }}>Date {formatDate(poData?.updatedate || new Date())}</Typography>
-                </Box>
-            </Box>
+                <div className="flex-between mt-2" style={{ padding: '0 16px' }}>
+                    <div style={{ fontSize: '0.9rem' }}>Ref. No. PO/{new Date().getFullYear()}-{new Date().getFullYear() + 1}/{poData?.poid || '---'}</div>
+                    <div style={{ fontSize: '0.9rem' }}>Date {formatDate(poData?.updatedate || new Date())}</div>
+                </div>
+            </div>
 
             {/* Vendor Info */}
-            <Box sx={{ border: '1px solid black', p: 2, mb: 2 }}>
-                <Typography sx={{ fontWeight: 'bold' }}>To,</Typography>
-                <Typography sx={{ fontWeight: 'bold', ml: 4 }}>{vendorData?.vendorname || poData?.vendor || "VENDOR NAME"}</Typography>
-                <Typography sx={{ ml: 4 }}>{vendorData?.address || "Wait for Address..."}</Typography>
-                <Typography sx={{ ml: 4 }}>{vendorData?.city || ""} {vendorData?.state || ""}</Typography>
-                <Typography sx={{ ml: 4 }}>CONTACT: {vendorData?.mobileno || "---"}</Typography>
-                {/* Show GST No if available */}
-                <Typography sx={{ ml: 4 }}>GSTIN: {vendorData?.gst || "---"}</Typography>
-            </Box>
+            <div className="po-no-break border-box p-2 mb-2">
+                <div className="bold">To,</div>
+                <div className="bold ml-4">{vendorName}</div>
+                <div className="ml-4">{vendorAddress || "Address not available"}</div>
+                {vendorCityState && <div className="ml-4">{vendorCityState}</div>}
+                <div className="ml-4">CONTACT: {vendorContact || "---"}</div>
+                <div className="ml-4">GSTIN: {vendorGst || "---"}</div>
+            </div>
 
             {/* Subject */}
-            <Box sx={{ mb: 2 }}>
-                <Typography sx={{ fontWeight: 'bold' }}>Subject : {poData?.description || "Supply of Material"}</Typography>
-                <Typography>Dear Sir/Madam,</Typography>
-                <Typography sx={{ ml: 4, fontStyle: 'italic' }}>We are pleased to place the order for the following Material.</Typography>
-            </Box>
+            <div className="mb-2">
+                <div className="bold">Subject : {poData?.description || "Supply of Material"}</div>
+                <div>Dear Sir/Madam,</div>
+                <div className="ml-4" style={{ fontStyle: 'italic' }}>We are pleased to place the order for the following Material.</div>
+            </div>
 
             {/* Table */}
-            <TableContainer component={Paper} sx={{ border: '1px solid black', borderRadius: 0, boxShadow: 'none' }}>
-                <Table size="small" sx={{ '& td, & th': { border: '1px solid black' } }}>
-                    <TableHead>
-                        <TableRow>
-                            <TableCell sx={{ fontWeight: 'bold', width: '5%' }}>S.No.</TableCell>
-                            <TableCell sx={{ fontWeight: 'bold' }}>DESCRIPTION</TableCell>
-                            <TableCell sx={{ fontWeight: 'bold' }}>MAKE</TableCell>
-                            <TableCell sx={{ fontWeight: 'bold' }}>UoM</TableCell>
-                            <TableCell sx={{ fontWeight: 'bold' }}>QTY</TableCell>
-                            <TableCell sx={{ fontWeight: 'bold' }}>PRICE</TableCell>
-                            <TableCell sx={{ fontWeight: 'bold' }}>TAX AMT</TableCell>
-                            <TableCell sx={{ fontWeight: 'bold' }}>TOTAL</TableCell>
-                        </TableRow>
-                    </TableHead>
-                    <TableBody>
+            <div className="po-no-break">
+                <table className="po-table">
+                    <thead>
+                        <tr>
+                            <th style={{ width: '6%' }}>S.No.</th>
+                            <th style={{ width: hasDimension ? '24%' : '28%' }}>DESCRIPTION</th>
+                            <th style={{ width: hasDimension ? '10%' : '11%' }}>MAKE</th>
+                            {hasDimension && <th style={{ width: '10%' }}>DIMENSION</th>}
+                            <th style={{ width: '8%' }}>UoM</th>
+                            <th style={{ width: hasDimension ? '7%' : '8%' }}>QTY</th>
+                            <th style={{ width: hasDimension ? '11%' : '12%' }}>PRICE</th>
+                            <th style={{ width: '12%' }}>TAX AMT</th>
+                            <th style={{ width: hasDimension ? '12%' : '15%' }}>TOTAL</th>
+                        </tr>
+                    </thead>
+                    <tbody>
                         {poItems.map((item, index) => {
                             const lineBase = Number(item.price) * Number(item.quantity);
                             const lineTotal = Number(item.total);
                             const lineTax = lineTotal - lineBase;
-                            const taxPercent = item.gst || 0; // Display % if needed (IGST or total SGST+CGST)
-
+                            const taxPercent = item.gst || 0;
                             return (
-                                <TableRow key={index}>
-                                    <TableCell>{index + 1}</TableCell>
-                                    <TableCell>
-                                        <Typography variant="body2" fontWeight="bold">{item.itemname}</Typography>
-                                        <Typography variant="caption">{item.description}</Typography>
-                                        {/* Optional: Show Category if needed */}
-                                    </TableCell>
-                                    <TableCell>{item.make || '-'}</TableCell>
-                                    <TableCell>{item.unit || item.uom || 'Nos'}</TableCell>
-                                    <TableCell>{item.quantity}</TableCell>
-                                    <TableCell>{Number(item.price).toFixed(2)}</TableCell>
-                                    <TableCell>
+                                <tr key={index}>
+                                    <td>{index + 1}</td>
+                                    <td>
+                                        <div className="bold" style={{ fontSize: '0.875rem' }}>{item.itemname}</div>
+                                        <div style={{ fontSize: '0.75rem' }}>{item.description}</div>
+                                    </td>
+                                    <td>
+                                        <input
+                                            type="text"
+                                            defaultValue={globalMake || item.make || ''}
+                                            onChange={(e) => e.target.setAttribute('value', e.target.value)}
+                                            style={{ width: '100%', border: 'none', background: 'transparent', outline: 'none', textAlign: 'left', font: 'inherit' }}
+                                            placeholder="-"
+                                        />
+                                    </td>
+                                    {hasDimension && <td>{item.dimension || '-'}</td>}
+                                    <td>{item.unit || item.uom || 'Nos'}</td>
+                                    <td>{item.quantity}</td>
+                                    <td>{Number(item.price).toFixed(2)}</td>
+                                    <td>
                                         {lineTax.toFixed(2)}
-                                        <Typography variant="caption" display="block">(@{taxPercent}%)</Typography>
-                                    </TableCell>
-                                    <TableCell>{lineTotal.toFixed(2)}</TableCell>
-                                </TableRow>
+                                        <div style={{ fontSize: '0.75rem', display: 'block' }}>(@{taxPercent}%)</div>
+                                    </td>
+                                    <td>{lineTotal.toFixed(2)}</td>
+                                </tr>
                             );
                         })}
-
-                    </TableBody>
-                </Table>
-            </TableContainer>
+                    </tbody>
+                </table>
+            </div>
 
             {/* Totals */}
-            <Box sx={{ display: 'flex', border: '1px solid black', borderTop: 'none' }}>
-                <Box sx={{ flex: 1, p: 2, borderRight: '1px solid black' }}>
-                    <Typography sx={{ fontWeight: 'bold', mb: 1 }}>Amount in Words:</Typography>
-                    <Typography sx={{ fontStyle: 'italic' }}>RS. {numberToWords(grandTotal).toUpperCase()} ONLY***</Typography>
-                </Box>
-                <Box sx={{ width: '300px' }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', p: 0.5, borderBottom: '1px solid black' }}>
-                        <Typography>Sub Total</Typography>
-                        <Typography>{totalAmount.toFixed(2)}</Typography>
-                    </Box>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', p: 0.5, borderBottom: '1px solid black' }}>
-                        <Typography>Total Tax</Typography>
-                        <Typography>{totalTaxAmount.toFixed(2)}</Typography>
-                    </Box>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', p: 0.5, borderBottom: '1px solid black' }}>
-                        <Typography>Installation</Typography>
-                        <Typography>I/c</Typography>
-                    </Box>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', p: 0.5, borderBottom: '1px solid black' }}>
-                        <Typography>Freight</Typography>
-                        <Typography>I/c</Typography>
-                    </Box>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', p: 0.5, fontWeight: 'bold' }}>
-                        <Typography>Grand Total</Typography>
-                        <Typography>{grandTotal.toFixed(2)}</Typography>
-                    </Box>
-                </Box>
-            </Box>
+            <div style={{ display: 'flex', border: '1px solid black', borderTop: 'none' }}>
+                <div style={{ flex: 1, padding: '16px', borderRight: '1px solid black' }}>
+                    <div className="bold" style={{ marginBottom: '8px' }}>Amount in Words:</div>
+                    <div style={{ fontStyle: 'italic' }}>RS. {numberToWords(grandTotal).toUpperCase()} ONLY***</div>
+                </div>
+                <div style={{ width: '300px' }}>
+                    <div className="flex-between" style={{ padding: '4px', borderBottom: '1px solid black' }}>
+                        <div>Sub Total</div>
+                        <div>{totalAmount.toFixed(2)}</div>
+                    </div>
+                    <div className="flex-between" style={{ padding: '4px', borderBottom: '1px solid black' }}>
+                        <div>Total Tax</div>
+                        <div>{totalTaxAmount.toFixed(2)}</div>
+                    </div>
+                    <div className="flex-between" style={{ padding: '4px', borderBottom: '1px solid black' }}>
+                        <div>Installation</div>
+                        <div>I/c</div>
+                    </div>
+                    <div className="flex-between" style={{ padding: '4px', borderBottom: '1px solid black' }}>
+                        <div>Freight</div>
+                        <div>I/c</div>
+                    </div>
+                    <div className="flex-between bold" style={{ padding: '4px' }}>
+                        <div>Grand Total</div>
+                        <div>{grandTotal.toFixed(2)}</div>
+                    </div>
+                </div>
+            </div>
 
             {/* Notes */}
-            <Box sx={{ border: '1px solid black', mt: 2, p: 1 }}>
-                <Typography sx={{ fontWeight: 'bold', textDecoration: 'underline' }}>Note :-</Typography>
-                <Typography variant="body2" sx={{ whiteSpace: 'pre-line' }}>{notes || "No additional notes."}</Typography>
+            <div className="border-box mt-2 p-1">
+                <div className="bold" style={{ textDecoration: 'underline' }}>Note :-</div>
+                <div style={{ fontSize: '0.875rem', whiteSpace: 'pre-line' }}>{notes || "No additional notes."}</div>
 
-                <Typography sx={{ fontWeight: 'bold', textDecoration: 'underline', mt: 1 }}>Terms & Conditions:</Typography>
+                <div className="bold mt-1" style={{ textDecoration: 'underline' }}>Terms & Conditions:</div>
                 {terms ? (
-                    <Typography variant="body2" sx={{ whiteSpace: 'pre-line' }}>{terms}</Typography>
+                    <div style={{ fontSize: '0.875rem', whiteSpace: 'pre-line' }}>{terms}</div>
                 ) : (
-                    <>
-                        <Typography variant="body2">1. Prices: F.O.R. Destination</Typography>
-                        <Typography variant="body2">2. Delivery: 10 Days</Typography>
-                        <Typography variant="body2">3. Payment: 50% ADVANCE & 50% AFTER 15 DAYS OF INSTALLATION</Typography>
-                    </>
+                    <React.Fragment>
+                        <div style={{ fontSize: '0.875rem' }}>1. Prices: F.O.R. Destination</div>
+                        <div style={{ fontSize: '0.875rem' }}>2. Delivery: 10 Days</div>
+                        <div style={{ fontSize: '0.875rem' }}>3. Payment: 50% ADVANCE & 50% AFTER 15 DAYS OF INSTALLATION</div>
+                    </React.Fragment>
                 )}
-            </Box>
+            </div>
 
             {/* Terms and Signatures */}
-            <Box sx={{ border: '1px solid black', mt: 2, p: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', minHeight: '150px' }}>
-                <Box>
-                    <Typography variant="body2" sx={{ fontWeight: 'bold', textDecoration: 'underline' }}>Jurisdiction: Bhopal Courts only</Typography>
-                    <Typography variant="body2" sx={{ mt: 5 }}>FOR : {instShortName || 'PPS'}</Typography>
-                </Box>
-                <Box sx={{ textAlign: 'center' }}>
-                    {/* Placeholder for Signature */}
-                    <Box sx={{ height: 50 }}></Box>
-                    <Typography sx={{ fontWeight: 'bold' }}>Prepared by</Typography>
-                    <Typography>{poData?.creatorName && !poData.creatorName.includes('@') ? poData.creatorName : "Purchase Officer"}</Typography>
-                </Box>
-            </Box>
+            <div className="border-box mt-2 p-2 flex-between" style={{ alignItems: 'flex-end', minHeight: '150px' }}>
+                <div>
+                    <div className="bold" style={{ fontSize: '0.875rem', textDecoration: 'underline' }}>Jurisdiction: Bhopal Courts only</div>
+                    <div className="bold" style={{ fontSize: '0.875rem', marginTop: '40px' }}>FOR : {instShortName || 'PPS'}</div>
+                </div>
+                <div className="text-center">
+                    <div style={{ height: '50px' }}></div>
+                    <div className="bold">Prepared by</div>
+                    <div>{poData?.creatorName && !poData.creatorName.includes('@') ? poData.creatorName : "Purchase Officer"}</div>
+                </div>
+            </div>
 
-        </Box>
+        </div>
     );
 };
 

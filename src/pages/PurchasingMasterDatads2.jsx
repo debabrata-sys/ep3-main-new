@@ -616,8 +616,33 @@ const PurchasingMasterDatads2 = () => {
     // --- IMPORT / EXPORT LOGIC ---
     const fileInputRef = React.useRef(null);
 
+    const getExportAllUrl = () => {
+        let url = '';
+        if (currentContext === 'store') url = `/api/v2/getallstoremasterds2?colid=${global1.colid}`;
+        if (currentContext === 'type') url = `/api/v2/getallitemtypeds2?colid=${global1.colid}`;
+        if (currentContext === 'category') url = `/api/v2/getallitemcategoryds2?colid=${global1.colid}`;
+        if (currentContext === 'unit') url = `/api/v2/getallitemunitds2?colid=${global1.colid}`;
+        if (currentContext === 'item') url = `/api/v2/getallitemmasterds2?colid=${global1.colid}`;
+        if (currentContext === 'vendor') url = `/api/v2/getallvendords2?colid=${global1.colid}`;
+        if (currentContext === 'vendorItem') url = `/api/v2/getallvendoritemds2?colid=${global1.colid}`;
+        if (url && searchQuery) url += `&search=${encodeURIComponent(searchQuery)}`;
+        return url;
+    };
+
+    const extractExportRows = (res) => {
+        const payload = res.data.data || {};
+        if (Array.isArray(payload)) return payload;
+        if (currentContext === 'store') return payload.stores || [];
+        if (currentContext === 'type') return payload.itemTypes || [];
+        if (currentContext === 'category') return payload.items || [];
+        if (currentContext === 'unit') return payload.items || [];
+        if (currentContext === 'item') return payload.items || [];
+        if (currentContext === 'vendor') return payload.vendors || [];
+        if (currentContext === 'vendorItem') return payload.vendorItems || [];
+        return [];
+    };
+
     const handleDownloadTemplate = () => {
-        const rows = getRows();
         // Create a template based on the first item or empty structure
         // If no rows, use empty object from state
         let templateObj = {};
@@ -635,8 +660,23 @@ const PurchasingMasterDatads2 = () => {
         XLSX.writeFile(wb, `${currentContext}_template.xlsx`);
     };
 
-    const handleExport = () => {
-        const rows = getRows();
+    const handleExport = async () => {
+        const exportUrl = getExportAllUrl();
+        if (!exportUrl) {
+            alert("No data to export");
+            return;
+        }
+
+        let rows = [];
+        try {
+            const res = await ep1.get(exportUrl);
+            rows = extractExportRows(res);
+        } catch (e) {
+            console.error(e);
+            alert("Failed to export data");
+            return;
+        }
+
         if (!rows || rows.length === 0) {
             alert("No data to export");
             return;
@@ -653,7 +693,7 @@ const PurchasingMasterDatads2 = () => {
         const ws = XLSX.utils.json_to_sheet(cleanRows);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "Data");
-        XLSX.writeFile(wb, `${currentContext}_export_${new Date().toISOString().slice(0, 10)}.xlsx`);
+        XLSX.writeFile(wb, `${currentContext}_export_all_${new Date().toISOString().slice(0, 10)}.xlsx`);
     };
 
     const handleImportClick = () => {
@@ -827,7 +867,7 @@ const PurchasingMasterDatads2 = () => {
                         Import
                     </Button>
                     <Button variant="outlined" startIcon={<FileDownloadIcon />} onClick={handleExport}>
-                        Export
+                        Export All
                     </Button>
                     <Button variant="contained" startIcon={<AddIcon />} onClick={openCreateDialog}>
                         Create New {currentContext === 'vendorItem' ? 'Mapping' : currentContext.charAt(0).toUpperCase() + currentContext.slice(1)}

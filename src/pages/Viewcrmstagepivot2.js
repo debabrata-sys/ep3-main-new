@@ -13,8 +13,8 @@ import {
 import axios from "axios";
 import ep1 from '../api/ep1';
 import global1 from './global1';
-import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
+import { createReportWorkbook, writeReportWorkbook } from "../utils/crmReportExport";
 
 import { useNavigate } from "react-router-dom";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -75,31 +75,26 @@ export default function PipelinePivotReport() {
   // Excel Export
   const exportToExcel = () => {
 
-    const exportData = data.map((row) => {
-
-      const obj = {
-        Counsellor: row.assignedto
-      };
-
-      columns.forEach((col) => {
-        obj[col] = row[col] || 0;
-      });
-
-      obj["Total"] = row.total || 0;
-
-      return obj;
+    const headers = ["Counsellor", ...columns, "Total"];
+    const rows = data.map((row) => [
+      row.assignedto,
+      ...columns.map((col) => row[col] || 0),
+      row.total || 0
+    ]);
+    const totalRow = [
+      "Total",
+      ...columns.map((col) => data.reduce((total, row) => total + (Number(row[col]) || 0), 0)),
+      data.reduce((total, row) => total + (Number(row.total) || 0), 0)
+    ];
+    const workbook = createReportWorkbook({
+      title: "Pipeline Stage Pivot Report",
+      sheetName: "Pipeline Report",
+      filters: { "College ID": global1.colid, "Date Range": "All Dates" },
+      headers,
+      rows,
+      totalRow
     });
-
-    const worksheet = XLSX.utils.json_to_sheet(exportData);
-
-    const workbook = XLSX.utils.book_new();
-
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Pipeline Report");
-
-    const excelBuffer = XLSX.write(workbook, {
-      bookType: "xlsx",
-      type: "array"
-    });
+    const excelBuffer = writeReportWorkbook(workbook);
 
     const dataBlob = new Blob([excelBuffer], {
       type: "application/octet-stream"

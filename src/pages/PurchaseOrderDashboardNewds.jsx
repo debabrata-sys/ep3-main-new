@@ -37,8 +37,9 @@ const PurchaseOrderDashboardNewds = ({ role }) => {
     const [selectedItem, setSelectedItem] = useState('');
     const [newItemQty, setNewItemQty] = useState('');
     const [newItemPrice, setNewItemPrice] = useState('');
+    const [newItemDimension, setNewItemDimension] = useState('');
 
-    const [instName, setInstName] = useState("PEOPLE'S PUBLIC SCHOOL");
+    const [instName, setInstName] = useState("PEOPLE'S University");
     const [instAddress, setInstAddress] = useState("BHANPUR, KAROND BYPASS ROAD, BHOPAL (M.P.) - 462010");
     const [instPhone, setInstPhone] = useState("(0755) 4005170");
     const [instShortName, setInstShortName] = useState("PPS");
@@ -231,6 +232,7 @@ const PurchaseOrderDashboardNewds = ({ role }) => {
             price: basePrice,
             unitPriceWithTax: unitPriceWithTax,
             total: totalLineAmount,
+            dimension: newItemDimension,
             storereqid: activeStoreRequestId,
             storeid: activeStoreRequestId ? (storeRequests.find(r => r._id === activeStoreRequestId)?.storeid || '') : '',
             storename: activeStoreRequestId ? (storeRequests.find(r => r._id === activeStoreRequestId)?.store || '') : '',
@@ -241,6 +243,7 @@ const PurchaseOrderDashboardNewds = ({ role }) => {
         setSelectedItem('');
         setNewItemQty('');
         setNewItemPrice('');
+        setNewItemDimension('');
         setSelectedItemDetails(null);
         setSelectedMasterItem('');
     };
@@ -332,6 +335,7 @@ const PurchaseOrderDashboardNewds = ({ role }) => {
                     price: Number(item.price),
                     unitPriceWithTax: Number(item.unitPriceWithTax),
                     total: Number(item.total),
+                    dimension: item.dimension,
                     postatus: 'Pending',
                     year: new Date().getFullYear().toString(),
                     colid: global1.colid,
@@ -809,6 +813,9 @@ const PurchaseOrderDashboardNewds = ({ role }) => {
                             </Grid>
                             <Grid item xs={6} md={2}>
                                 <TextField label="Price" type="number" size="small" fullWidth value={newItemPrice} onChange={(e) => setNewItemPrice(e.target.value)} />
+                            </Grid>
+                            <Grid item xs={6} md={2}>
+                                <TextField label="Dimension" size="small" fullWidth value={newItemDimension} onChange={(e) => setNewItemDimension(e.target.value)} />
                             </Grid>
                             <Grid item xs={12} md={2}>
                                 <Button variant="outlined" onClick={addItemToPO} disabled={!selectedItem} fullWidth>Add Item</Button>

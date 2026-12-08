@@ -27,6 +27,38 @@ import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import global1 from "./global1";
 
+const getFirstValue = (row, fields) => {
+  for (const field of fields) {
+    const value = row?.[field];
+    if (value !== undefined && value !== null && value !== "") return value;
+  }
+  return "";
+};
+
+const getGridValue = (paramsOrValue, row, fields) => {
+  if (row) return getFirstValue(row, fields);
+  if (paramsOrValue?.row) return getFirstValue(paramsOrValue.row, fields);
+  return paramsOrValue !== undefined && paramsOrValue !== null && typeof paramsOrValue !== "object"
+    ? paramsOrValue
+    : "";
+};
+
+const formatDateDDMMYYYY = (value) => {
+  if (!value) return "";
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    const ddmmyyyy = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (ddmmyyyy) {
+      const [, day, month, year] = ddmmyyyy;
+      return `${day.padStart(2, "0")}/${month.padStart(2, "0")}/${year}`;
+    }
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`;
+};
+
 const UserManagementdsnov17 = () => {
   const navigate = useNavigate();
   const [users, setUsers] = useState([]);
@@ -209,6 +241,7 @@ const UserManagementdsnov17 = () => {
     { field: "section", headerName: "Section", width: 90 },
     { field: "programcode", headerName: "Program Code", width: 130 },
     { field: "admissionyear", headerName: "Admission Year", width: 130 },
+    { field: "board", headerName: "Board", width: 130 },
     {
       field: "gender",
       headerName: "Gender",
@@ -219,15 +252,7 @@ const UserManagementdsnov17 = () => {
       field: "dob",
       headerName: "DOB",
       width: 110,
-      valueGetter: (params) => {
-        const value = params.row?.dob;
-        if (!value) return "";
-        try {
-          return new Date(value).toLocaleDateString();
-        } catch {
-          return "";
-        }
-      },
+      valueGetter: (value, row) => formatDateDDMMYYYY(getGridValue(value, row, ["dob", "dateofbirth", "dateOfBirth"])),
     },
     {
       field: "institution",
@@ -251,19 +276,61 @@ const UserManagementdsnov17 = () => {
       field: "fathername",
       headerName: "Father Name",
       width: 150,
-      valueGetter: (params) => params.row?.fathername || "",
+      valueGetter: (value, row) => getGridValue(value, row, ["fathername", "fatherName", "father_name", "fathersname"]),
     },
     {
       field: "mothername",
       headerName: "Mother Name",
       width: 150,
-      valueGetter: (params) => params.row?.mothername || "",
+      valueGetter: (value, row) => getGridValue(value, row, ["mothername", "motherName", "mother_name", "mothersname"]),
+    },
+    {
+      field: "fathermobile",
+      headerName: "Father Mobile",
+      width: 150,
+      valueGetter: (params) => params.row?.fathermobile || "",
+    },
+    {
+      field: "fatheremail",
+      headerName: "Father Email",
+      width: 200,
+      valueGetter: (params) => params.row?.fatheremail || "",
+    },
+    {
+      field: "husbendname",
+      headerName: "Husband Name",
+      width: 150,
+      valueGetter: (params) => params.row?.husbendname || "",
     },
     {
       field: "address",
       headerName: "Address",
       width: 200,
       valueGetter: (params) => params.row?.address || "",
+    },
+    {
+      field: "counteryname",
+      headerName: "Country",
+      width: 120,
+      valueGetter: (params) => params.row?.counteryname || "",
+    },
+    {
+      field: "state",
+      headerName: "State",
+      width: 120,
+      valueGetter: (params) => params.row?.state || "",
+    },
+    {
+      field: "district",
+      headerName: "District",
+      width: 120,
+      valueGetter: (params) => params.row?.district || "",
+    },
+    {
+      field: "pincode",
+      headerName: "Pincode",
+      width: 100,
+      valueGetter: (params) => params.row?.pincode || "",
     },
     {
       field: "eligibilityname",

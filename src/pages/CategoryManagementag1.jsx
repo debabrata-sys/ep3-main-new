@@ -24,7 +24,7 @@ import {
     Autocomplete,
     Chip
 } from "@mui/material";
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, CloudUpload as UploadIcon, Download as DownloadIcon, FileDownload as ExportIcon } from "@mui/icons-material";
+import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, CloudUpload as UploadIcon, Download as DownloadIcon, FileDownload as ExportIcon, ArrowUpward as ArrowUpIcon, ArrowDownward as ArrowDownIcon } from "@mui/icons-material";
 import * as XLSX from "xlsx";
 import ep1 from "../api/ep1";
 import global1 from "./global1";
@@ -45,7 +45,8 @@ const CategoryManagementag1 = () => {
         category_code: "",
         education_qualification: "",
         description: "",
-        counsellors: []
+        counsellors: [],
+        display_order: 0
     });
 
     const fileInputRef = React.useRef(null);
@@ -104,6 +105,7 @@ const CategoryManagementag1 = () => {
                 category_code: category.category_code,
                 education_qualification: category.education_qualification || "",
                 description: category.description || "",
+                display_order: category.display_order || 0,
                 counsellors: mappedCounsellors
             });
             setIsEditing(true);
@@ -123,7 +125,7 @@ const CategoryManagementag1 = () => {
 
     const handleCloseDialog = () => {
         setOpenDialog(false);
-        setFormData({ id: "", category_name: "", category_code: "", education_qualification: "", description: "", counsellors: [] });
+        setFormData({ id: "", category_name: "", category_code: "", education_qualification: "", description: "", display_order: 0, counsellors: [] });
     };
 
     const handleChange = (e) => {
@@ -133,6 +135,24 @@ const CategoryManagementag1 = () => {
 
     const handleCounsellorsChange = (event, newValue) => {
         setFormData(prev => ({ ...prev, counsellors: newValue }));
+    };
+
+    const handleReorder = async (category, direction) => {
+        try {
+            const currentOrder = category.display_order || 0;
+            const newOrder = direction === 'up' ? currentOrder - 1 : currentOrder + 1;
+            
+            await ep1.post('/api/v2/updatecategoryag1', {
+                id: category._id,
+                colid: global1.colid,
+                ...category,
+                display_order: newOrder < 0 ? 0 : newOrder
+            });
+            fetchCategories();
+        } catch (err) {
+            console.error("Error reordering category", err);
+            showSnackbar("Failed to update order", "error");
+        }
     };
 
     const handleSubmit = async (e) => {
@@ -351,6 +371,7 @@ const CategoryManagementag1 = () => {
                             <TableHead sx={{ backgroundColor: '#f5f5f5' }}>
                                 <TableRow>
                                     <TableCell><strong>S NO</strong></TableCell>
+                                    <TableCell><strong>Order</strong></TableCell>
                                     <TableCell><strong>Category Name</strong></TableCell>
                                     <TableCell><strong>Internal Code</strong></TableCell>
                                     <TableCell><strong>Education Qualification</strong></TableCell>
@@ -364,6 +385,19 @@ const CategoryManagementag1 = () => {
                                     categories.map((cat, index) => (
                                         <TableRow key={cat._id} hover>
                                             <TableCell>{index + 1}</TableCell>
+                                            <TableCell>
+                                                <Box display="flex" alignItems="center" gap={1}>
+                                                    <Typography variant="body2">{cat.display_order || 0}</Typography>
+                                                    <Box display="flex" flexDirection="column">
+                                                        <IconButton size="small" onClick={() => handleReorder(cat, 'up')} sx={{ p: 0 }}>
+                                                            <ArrowUpIcon fontSize="inherit" />
+                                                        </IconButton>
+                                                        <IconButton size="small" onClick={() => handleReorder(cat, 'down')} sx={{ p: 0 }}>
+                                                            <ArrowDownIcon fontSize="inherit" />
+                                                        </IconButton>
+                                                    </Box>
+                                                </Box>
+                                            </TableCell>
                                             <TableCell>{cat.category_name}</TableCell>
                                             <TableCell>{cat.category_code}</TableCell>
                                             <TableCell>{cat.education_qualification || "N/A"}</TableCell>
@@ -472,6 +506,17 @@ const CategoryManagementag1 = () => {
                             }
                         />
 
+                        <TextField
+                            fullWidth
+                            label="Display Order (Sequence)"
+                            name="display_order"
+                            type="number"
+                            value={formData.display_order}
+                            onChange={handleChange}
+                            margin="normal"
+                            variant="outlined"
+                            helperText="Lower numbers appear first"
+                        />
                         <TextField
                             fullWidth
                             label="Description"

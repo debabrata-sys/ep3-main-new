@@ -13,6 +13,8 @@ import { DataGrid } from '@mui/x-data-grid';
 import dayjs from 'dayjs';
 import { BarChart } from '@mui/x-charts/BarChart';
 import { PieChart } from '@mui/x-charts/PieChart';
+import OmniwarePaymentInitiationds from './OmniwarePaymentInitiationds';
+
 
 
 function ViewPage() {
@@ -29,6 +31,9 @@ function ViewPage() {
       coursecode: '', coursetitle: '', year: '', coursetype: '', duration: '', offeredtimes: '', imagelink: '',studentsenrolled:'',
       price: '', category: '', department: '', coursehours: '', totalstudents: '', studentscompleted: '', dateadded: ''
     });
+
+    const [omniwareTxn, setOmniwareTxn] = useState(null);
+
 
     const user=global1.user;
     const token=global1.token;
@@ -53,8 +58,37 @@ function ViewPage() {
       };
 
        const onButtonClickpay = async(e, row) => {
-      alert('Payment is not enabled');
+        if (!row.amount || row.amount <= 0) {
+          alert('Invalid amount for payment');
+          return;
+        }
+        
+        const isConfirmed = window.confirm(`Are you sure you want to pay ₹${row.amount} for ${row.feeitem}?`);
+        if (!isConfirmed) return;
+
+        setOmniwareTxn({
+          amount: row.amount,
+          paymentpurpose: row.feeitem || 'Fee Payment',
+          paymenttype: 'FEE',
+          type: 'Student',
+          ledgerid: row._id,
+          ledgerbalance: row.balance,
+          feegroup: row.feegroup || '',
+          feeitem: row.feeitem || '',
+          feecategory: row.feecategory || '',
+          semester: row.semester || '',
+          installment: row.installment || '',
+          academicyear: row.academicyear || '',
+          classdate: row.classdate || '',
+          ledgerdetails: row,
+          accountno: row.accountno || '', // You might need to fetch this or it might be in the row
+          regno: row.regno || global1.regno,
+          studentname: row.student || global1.name,
+          email: global1.email || global1.user,
+          phone: global1.phone || global1.mobile || '9999999999'
+        });
      }
+
 
       const onButtonClick = async(e, row) => {
         e.stopPropagation();
@@ -587,7 +621,17 @@ status:status,
                   handleClose={() => setOpenExport(false)}
                   handleExport={handleExport}
                 />
+
+                {omniwareTxn && (
+                  <Box sx={{ mt: 2 }}>
+                    <OmniwarePaymentInitiationds 
+                      transactionData={omniwareTxn} 
+                      onCancel={() => setOmniwareTxn(null)} 
+                    />
+                  </Box>
+                )}
               </Paper>
+
             </Grid>
           </Grid>
         </Container>

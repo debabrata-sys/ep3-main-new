@@ -112,6 +112,12 @@ const Dashboardds = () => {
       route: "/analyticsds",
     },
     {
+      title: "Course Wise Pipeline Report",
+      description: "Analyze course interested counts by pipeline stage",
+      icon: <AnalyticsIcon sx={{ fontSize: 48, color: "#0f766e" }} />,
+      route: "/crmds-course-wise-pipeline",
+    },
+    {
       title: "Communication Settings",
       description: "Manage templates and call integrations",
       icon: <SettingsIcon sx={{ fontSize: 48, color: "#607d8b" }} />,
@@ -185,8 +191,8 @@ const Dashboardds = () => {
     if (global1.role === "Admin") {
       navigate("/dashmncas11admin")
     } else {
-      navigate("/dashdashfacnew");
-    }
+      navigate("/crm-analytics-dashboard")
+    };
 
   };
 

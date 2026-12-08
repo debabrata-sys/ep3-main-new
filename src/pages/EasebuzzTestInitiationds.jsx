@@ -84,10 +84,20 @@ const UniversalTestInitiationds = () => {
       // Call the dynamic API from the gateway configuration
       const response = await axios.post(selectedGateway.api, payload);
 
-      if (response.data.success && response.data.data.paymenturl) {
-        window.location.href = response.data.data.paymenturl;
+      if (response.data.success) {
+        const { paymenturl, payment_params, payment_url } = response.data.data;
+
+        if (paymenturl) {
+          // Direct URL redirection (e.g., Easebuzz)
+          window.location.href = paymenturl;
+        } else if (payment_params && payment_url) {
+          // Form-based redirection (e.g., Omniware)
+          submitFormRedirection(payment_url, payment_params);
+        } else {
+          throw new Error('Invalid initiation response from server');
+        }
       } else {
-        throw new Error(response.data.message || 'Failed to get payment URL');
+        throw new Error(response.data.message || 'Failed to initiate payment');
       }
     } catch (err) {
       console.error(err);
@@ -95,6 +105,23 @@ const UniversalTestInitiationds = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const submitFormRedirection = (url, params) => {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = url;
+
+    Object.keys(params).forEach(key => {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = key;
+      input.value = params[key];
+      form.appendChild(input);
+    });
+
+    document.body.appendChild(form);
+    form.submit();
   };
 
   return (

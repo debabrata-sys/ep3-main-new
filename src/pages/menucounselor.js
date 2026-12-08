@@ -108,6 +108,13 @@ export function menuitemscounselor() {
             {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Lead Transfer" />}
           </ListItem>
 
+          <ListItem button component={RouterLink} to="/crmdsDailyCallingReport">
+            <ListItemIcon>
+              <AnalyticsIcon />
+            </ListItemIcon>
+            {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Daily Calling Report" />}
+          </ListItem>
+
         </AccordionDetails>
       </Accordion>
 

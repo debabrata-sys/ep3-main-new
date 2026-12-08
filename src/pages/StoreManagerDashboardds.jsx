@@ -562,7 +562,19 @@ const StoreManagerDashboardds = () => {
             const dd = String(date.getDate()).padStart(2, '0');
             const random = Math.floor(1000 + Math.random() * 9000);
             // Use prshort from config, default to PRCSPU
-            const prefix = prConfigData.prshort || 'PRCSPU';
+            let prefix = prConfigData.prshort || 'PRCSPU';
+            
+            if (row.storeid) {
+                try {
+                    const storeConfigRes = await ep1.get(`/api/v2/getprconfigds2?colid=${global1.colid}&storeid=${row.storeid}`);
+                    if (storeConfigRes.data && storeConfigRes.data.data && storeConfigRes.data.data.prshort) {
+                        prefix = storeConfigRes.data.data.prshort;
+                    }
+                } catch (err) {
+                    console.error("Error fetching store PR config", err);
+                }
+            }
+            
             prNum = `${prefix}/ ${yyyy}${mm}${dd}${random}`;
 
             // Save to Backend
@@ -714,7 +726,7 @@ const StoreManagerDashboardds = () => {
         { field: 'quantity', headerName: 'Quantity', width: 100 },
         { field: 'storename', headerName: 'Store', width: 150 },
         { field: 'department', headerName: 'Department', width: 150 },
-        { field: 'reqdate', headerName: 'Date', width: 150, valueFormatter: (params) => new Date(params.value).toLocaleDateString() },
+        { field: 'reqdate', headerName: 'Date', width: 200, valueFormatter: (params) => new Date(params.value).toLocaleString() },
         { field: 'reqstatus', headerName: 'Status', width: 150 },
         {
             field: 'actions',
@@ -981,7 +993,7 @@ const StoreManagerDashboardds = () => {
                             rows={history}
                             columns={[
                                 { field: 'prnumber', headerName: 'PR Number', width: 200 },
-                                { field: 'reqdate', headerName: 'Date', width: 150, valueFormatter: (params) => new Date(params.value).toLocaleDateString() },
+                                { field: 'reqdate', headerName: 'Date', width: 200, valueFormatter: (params) => new Date(params.value).toLocaleString() },
                                 { field: 'itemname', headerName: 'Item', width: 200 },
                                 { field: 'quantity', headerName: 'Qty', width: 100 },
                                 { field: 'store', headerName: 'Store', width: 150 },

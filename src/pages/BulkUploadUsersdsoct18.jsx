@@ -136,7 +136,15 @@ const BulkUploadUsersdsoct18 = () => {
         weightage: "",
         ncctype: "",
         isdisabled: "No",
-        scholarship: ""
+        scholarship: "",
+        fathermobile: "",
+        fatheremail: "",
+        counteryname: "",
+        state: "",
+        district: "",
+        pincode: "",
+        board: "",
+        husbendname: ""
       }
     ];
 

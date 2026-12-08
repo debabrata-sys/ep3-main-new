@@ -28,9 +28,10 @@ import {
     Switch,
     FormControlLabel
 } from '@mui/material';
-import { Save, Search } from '@mui/icons-material';
+import { Save, Search, Download } from '@mui/icons-material';
 import ep1 from '../api/ep1';
 import global1 from './global1';
+import * as XLSX from 'xlsx';
 
 const StudentMarksEntry11ds = () => {
     const [semester, setSemester] = useState('11');
@@ -491,6 +492,105 @@ const StudentMarksEntry11ds = () => {
         setSnackbar({ ...snackbar, open: false });
     };
 
+    const getSelectedComponentLabel = () => {
+        if (term === 'remarks') return 'Teacher Remarks';
+        return componentOptions[term]?.find(option => option.value === component)?.label || component;
+    };
+
+    const formatFilePart = (value) => String(value || 'all')
+        .replace(/[^a-z0-9]+/gi, '_')
+        .replace(/^_+|_+$/g, '');
+
+    const getAbsentFieldForComponent = (componentName) => ({
+        unitpremidobtain: 'unitpremidabsent',
+        unitpostmidobtain: 'unitpostmidabsent',
+        halfyearlythobtain: 'halfyearlythabsent',
+        halfyearlypracticalobtain: 'halfyearlypracticalabsent',
+        annualthobtain: 'annualthabsent',
+        annualpracticalobtain: 'annualpracticalabsent'
+    }[componentName]);
+
+    const handleExportMarks = () => {
+        const exportStudents = filteredAndSortedStudents;
+        const exportColumns = term === 'attendance'
+            ? [{ subjectcode: 'ATTENDANCE', subjectname: 'Attendance' }]
+            : subjects;
+        const componentLabel = getSelectedComponentLabel();
+
+        if (exportStudents.length === 0) {
+            showSnackbar('No students available to export', 'warning');
+            return;
+        }
+
+        const data = [];
+
+        if (component === 'teacherremarks') {
+            exportStudents.forEach(student => {
+                const firstColumn = exportColumns[0] || {};
+                const markEntry = marksMap[`${student.regno}_${firstColumn.subjectcode}`] || {};
+                data.push({
+                    Regno: student.regno,
+                    RollNo: student.rollno || '',
+                    StudentName: student.name,
+                    Class: semester,
+                    Section: student.section || section || '',
+                    AcademicYear: academicyear,
+                    Component: componentLabel,
+                    TeacherRemarks: markEntry.teacherremarks || '',
+                    PromotedClass: markEntry.promotedclass || '',
+                    NewSessionDate: markEntry.newsessiondate || ''
+                });
+            });
+        } else {
+            const absentField = getAbsentFieldForComponent(component);
+            exportStudents.forEach(student => {
+                const row = {
+                    Regno: student.regno,
+                    RollNo: student.rollno || '',
+                    StudentName: student.name,
+                    Class: semester,
+                    Section: student.section || section || '',
+                    AcademicYear: academicyear,
+                    Component: componentLabel
+                };
+
+                exportColumns.forEach(subject => {
+                    const key = `${student.regno}_${subject.subjectcode}`;
+                    const markEntry = marksMap[key] || {};
+                    const subjectLabel = term === 'attendance'
+                        ? 'Attendance'
+                        : `${subject.subjectname || subject.subjectcode} (${subject.subjectcode})`;
+                    const isAbsentValue = absentField ? markEntry[absentField] : false;
+
+                    row[subjectLabel] = isAbsentValue ? 'AB' : (markEntry[component] ?? '');
+                    if (markEntry.isgrace) row[`${subjectLabel} Grace`] = 'Yes';
+
+                    if (term === 'attendance') {
+                        const workingDaysField = component === 'term1totalpresentdays'
+                            ? 'term1totalworkingdays'
+                            : 'term2totalworkingdays';
+                        row.TotalWorkingDays = markEntry[workingDaysField] ?? '';
+                    }
+                });
+
+                data.push(row);
+            });
+        }
+
+        if (data.length === 0) {
+            showSnackbar('No marks available to export', 'warning');
+            return;
+        }
+
+        const ws = XLSX.utils.json_to_sheet(data);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Marks');
+        XLSX.writeFile(
+            wb,
+            `marks11_${formatFilePart(component)}_${formatFilePart(semester)}_${formatFilePart(section)}_${formatFilePart(academicyear)}.xlsx`
+        );
+    };
+
     // Helper to get value
     const getVal = (regno, subjectcode, field = component) => {
         const key = `${regno}_${subjectcode}`;
@@ -604,15 +704,25 @@ const StudentMarksEntry11ds = () => {
                             />
                         </Grid>
 
-                        <Grid item xs={12} md={1} sx={{ textAlign: 'right' }}>
-                            <Button
-                                variant="contained"
-                                startIcon={<Save />}
-                                onClick={handleSave}
-                                disabled={loading || saving || students.length === 0}
-                            >
-                                {saving ? 'Saving...' : 'Save'}
-                            </Button>
+                        <Grid item xs={12} md={2}>
+                            <Box sx={{ display: 'flex', gap: 1, justifyContent: { xs: 'flex-start', md: 'flex-end' }, flexWrap: 'wrap' }}>
+                                <Button
+                                    variant="outlined"
+                                    startIcon={<Download />}
+                                    onClick={handleExportMarks}
+                                    disabled={loading || students.length === 0}
+                                >
+                                    Export
+                                </Button>
+                                <Button
+                                    variant="contained"
+                                    startIcon={<Save />}
+                                    onClick={handleSave}
+                                    disabled={loading || saving || students.length === 0}
+                                >
+                                    {saving ? 'Saving...' : 'Save'}
+                                </Button>
+                            </Box>
                         </Grid>
                     </Grid>
                 </CardContent>

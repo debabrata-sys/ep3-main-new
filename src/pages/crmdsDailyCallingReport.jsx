@@ -7,12 +7,12 @@ import { DataGrid } from "@mui/x-data-grid";
 import {
     LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer, Legend
 } from "recharts";
-import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import autoTable from "jspdf-autotable";
 import global1 from "./global1.js";
+import { addPdfReportHeader, createReportWorkbook, formatReportDateRange, writeReportWorkbook } from "../utils/crmReportExport.js";
 import FilterAltIcon from '@mui/icons-material/FilterAlt';
 import DownloadIcon from '@mui/icons-material/Download';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
@@ -25,6 +25,10 @@ const CrmdsDailyCallingReport = () => {
     const [loading, setLoading] = useState(false);
     const chartRef = useRef();
     const colid = global1.colid;
+    const totalCalls = summary.reduce((total, row) => total + (Number(row.callsDone) || 0), 0);
+    const reportFilters = {
+        "Date Range": formatReportDateRange(startDate, endDate)
+    };
 
     const generateReport = async () => {
         setLoading(true);
@@ -32,7 +36,8 @@ const CrmdsDailyCallingReport = () => {
             const res = await ep1.post("/api/v2/crmds/daily-calling-report", {
                 startDate,
                 endDate,
-                colid
+                colid,
+                counselor: global1.role === "Counselor" ? global1.user : "ALL"
             });
             if (res.data.success) {
                 setSummary(res.data.summary || []);
@@ -51,35 +56,28 @@ const CrmdsDailyCallingReport = () => {
 
     const exportExcel = () => {
         if (!summary.length) return alert("No data to export");
-        const exportData = summary.map(d => {
-            const row = {
-                "Date": d.date,
-                "Counsellor": d.counsellor,
-                "Calls Done": d.callsDone
-            };
-            activeStages.forEach(stage => {
-                row[stage] = d.stageCounts ? d.stageCounts[stage] : 0;
-            });
-            return row;
+        const headers = ["Date", "Counsellor", "Calls Done", ...activeStages];
+        const rows = summary.map(d => [
+            d.date,
+            d.counsellor,
+            d.callsDone,
+            ...activeStages.map(stage => d.stageCounts ? (d.stageCounts[stage] || 0) : 0)
+        ]);
+        const totalRow = [
+            "Total",
+            "",
+            totalCalls,
+            ...activeStages.map(stage => summary.reduce((total, row) => total + (row.stageCounts?.[stage] || 0), 0))
+        ];
+        const workbook = createReportWorkbook({
+            title: "Daily Calling Report",
+            sheetName: "Daily Calling Report",
+            filters: reportFilters,
+            headers,
+            rows,
+            totalRow
         });
-
-        // Add TOTAL row
-        if (exportData.length > 0) {
-            const totalRow = {
-                "Date": "TOTAL",
-                "Counsellor": "",
-                "Calls Done": exportData.reduce((acc, curr) => acc + (curr["Calls Done"] || 0), 0)
-            };
-            activeStages.forEach(stage => {
-                totalRow[stage] = exportData.reduce((acc, curr) => acc + (curr[stage] || 0), 0);
-            });
-            exportData.push(totalRow);
-        }
-
-        const worksheet = XLSX.utils.json_to_sheet(exportData);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "Daily Calling Report");
-        const buffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+        const buffer = writeReportWorkbook(workbook);
         saveAs(new Blob([buffer], { type: "application/octet-stream" }), "Daily_Calling_Report.xlsx");
     };
 
@@ -87,14 +85,9 @@ const CrmdsDailyCallingReport = () => {
         if (!summary.length) return alert("No data to export");
         const pdf = jsPDF("l", "mm", "a4");
 
-        pdf.setFontSize(22);
-        pdf.setTextColor(5, 150, 105);
-        pdf.text("Daily Calling Report", 14, 20);
-        pdf.setFontSize(11);
-        pdf.setTextColor(100, 116, 139);
-        pdf.text(`Period: ${startDate} to ${endDate}`, 14, 28);
-
-        let currentY = 40;
+        let currentY = addPdfReportHeader(pdf, "Daily Calling Report", reportFilters, [5, 150, 105]);
+        pdf.text(`Total Calls: ${totalCalls}`, 14, currentY);
+        currentY += 6;
         if (chartRef.current) {
             const canvas = await html2canvas(chartRef.current, { scale: 2 });
             const imgData = canvas.toDataURL("image/png");
@@ -114,8 +107,15 @@ const CrmdsDailyCallingReport = () => {
             startY: currentY,
             head: [headers],
             body: rows,
+            foot: [[
+                "Total",
+                "",
+                totalCalls,
+                ...activeStages.map(stage => summary.reduce((total, row) => total + (row.stageCounts?.[stage] || 0), 0))
+            ]],
             styles: { fontSize: 8 },
             headStyles: { fillColor: [5, 150, 105] },
+            footStyles: { fillColor: [5, 150, 105], textColor: 255, fontStyle: "bold" },
             alternateRowStyles: { fillColor: [240, 253, 244] }
         });
 

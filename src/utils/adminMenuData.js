@@ -7,6 +7,7 @@ export const adminMenuData = [
             { label: "Company Users", path: "/admin/company-list" },
             { label: "Students List", path: "/studentlistds" },
             { label: "Other roles", path: "/admin/viewmroles" },
+            { label: "Staff List", path: "/staff/list" },
             { label: "User data management", path: "/usermanagementdsnov17" },
             { label: "Create user", path: "/createuserdsoct18" },
             { label: "Profile edit", path: "/profileeditconfigds" },
@@ -40,6 +41,7 @@ export const adminMenuData = [
             { label: "Merit List by Category", path: "/admin/merit-list-cat" },
             { label: "Confirm admission", path: "/admin/confirm-admission" },
             { label: "Manage Applications", path: "/admission/manage" },
+            { label: "Student Complete Details", path: "/admission/student-profile" },
         ],
     },
     {
@@ -72,6 +74,10 @@ export const adminMenuData = [
     {
         title: "CRM",
         items: [
+            { label: "CRM Analytics Dashboard", path: "/crm-analytics-dashboard" },
+            { label: "CRM Performance Dashboard", path: "/crmh-dashboard" },
+            { label: "CRM Modules Hub", path: "/dashboardcrmds" },
+            { label: "Leads", path: "/leadsds" },
             { label: "Lead Dashboard", path: "/admin/crm-dashboard" },
             { label: "Student Leads", path: "/admin/crm-leads" },
         ],

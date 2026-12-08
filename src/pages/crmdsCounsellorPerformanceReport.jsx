@@ -7,12 +7,12 @@ import { DataGrid } from "@mui/x-data-grid";
 import {
     BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer, Cell, LabelList, Legend
 } from "recharts";
-import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import autoTable from "jspdf-autotable";
 import global1 from "./global1.js";
+import { addPdfReportHeader, createReportWorkbook, formatReportDateRange, writeReportWorkbook } from "../utils/crmReportExport.js";
 import FilterAltIcon from '@mui/icons-material/FilterAlt';
 import DownloadIcon from '@mui/icons-material/Download';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
@@ -27,6 +27,10 @@ const CrmdsCounsellorPerformanceReport = () => {
     const [loading, setLoading] = useState(false);
     const chartRef = useRef();
     const colid = global1.colid;
+    const totalLeads = summary.reduce((total, row) => total + (Number(row.totalLeads) || 0), 0);
+    const reportFilters = {
+        "Date Range": formatReportDateRange(startDate, endDate)
+    };
 
     const generateReport = async () => {
         setLoading(true);
@@ -53,20 +57,26 @@ const CrmdsCounsellorPerformanceReport = () => {
 
     const exportExcel = () => {
         if (!summary.length) return alert("No data to export");
-        const exportData = summary.map(d => {
-            const row = {
-                "Counsellor": d.counsellor,
-                "Total Leads": d.totalLeads
-            };
-            allStages.forEach(stage => {
-                row[stage] = d.stageCounts?.[stage] || 0;
-            });
-            return row;
+        const headers = ["Counsellor", "Total Leads", ...allStages];
+        const rows = summary.map(d => [
+            d.counsellor,
+            d.totalLeads,
+            ...allStages.map(stage => d.stageCounts?.[stage] || 0)
+        ]);
+        const totalRow = [
+            "Total",
+            totalLeads,
+            ...allStages.map(stage => summary.reduce((total, row) => total + (row.stageCounts?.[stage] || 0), 0))
+        ];
+        const workbook = createReportWorkbook({
+            title: "Counsellor Performance Report",
+            sheetName: "Counsellor Performance",
+            filters: reportFilters,
+            headers,
+            rows,
+            totalRow
         });
-        const worksheet = XLSX.utils.json_to_sheet(exportData);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "Counsellor Performance");
-        const buffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+        const buffer = writeReportWorkbook(workbook);
         saveAs(new Blob([buffer], { type: "application/octet-stream" }), "Counsellor_Performance_Report.xlsx");
     };
 
@@ -74,14 +84,9 @@ const CrmdsCounsellorPerformanceReport = () => {
         if (!summary.length) return alert("No data to export");
         const pdf = new jsPDF("l", "mm", "a4"); // Landscape for wide table
 
-        pdf.setFontSize(18);
-        pdf.setTextColor(37, 99, 235);
-        pdf.text("Counsellor Performance Report", 14, 20);
-        pdf.setFontSize(10);
-        pdf.setTextColor(100, 116, 139);
-        pdf.text(`Generated on: ${new Date().toLocaleString()}`, 14, 27);
-
-        let currentY = 35;
+        let currentY = addPdfReportHeader(pdf, "Counsellor Performance Report", reportFilters, [37, 99, 235]);
+        pdf.text(`Total Leads: ${totalLeads}`, 14, currentY);
+        currentY += 6;
 
         if (chartRef.current) {
             await new Promise(resolve => setTimeout(resolve, 800));
@@ -98,13 +103,20 @@ const CrmdsCounsellorPerformanceReport = () => {
             r.counsellor, r.totalLeads,
             ...allStages.map(stage => r.stageCounts?.[stage] || 0)
         ]);
+        const foot = [[
+            "Total",
+            totalLeads,
+            ...allStages.map(stage => summary.reduce((total, row) => total + (row.stageCounts?.[stage] || 0), 0))
+        ]];
 
         autoTable(pdf, {
             startY: currentY,
             head,
             body,
+            foot,
             styles: { fontSize: 8, cellPadding: 2 },
             headStyles: { fillColor: [37, 99, 235], textColor: 255 },
+            footStyles: { fillColor: [37, 99, 235], textColor: 255, fontStyle: "bold" },
             alternateRowStyles: { fillColor: [239, 246, 255] },
             margin: { left: 14, right: 14 }
         });

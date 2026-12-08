@@ -880,6 +880,13 @@ export function menuitemsallold() {
             {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Rank Report" />}
           </ListItem>
 
+          <ListItem button component={RouterLink} to="/rankreport11ds">
+            <ListItemIcon>
+              <PersonIcon />
+            </ListItemIcon>
+            {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Rank Report 11" />}
+          </ListItem>
+
           <ListItem button component={RouterLink} to="/subjectcomponentconfig9ds">
             <ListItemIcon>
               <SettingsIcon />

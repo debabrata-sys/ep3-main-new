@@ -88,6 +88,7 @@ import StudentMarksheetViewPage1to5ds from './pages/StudentMarksheetViewPage1to5
 import StudentMarksheetViewPage6to8ds from './pages/StudentMarksheetViewPage6to8ds';
 import StudentMarksheetViewPage9to10ds from './pages/StudentMarksheetViewPage9to10ds';
 import RankReportds from './pages/RankReportds';
+import RankReport11ds from './pages/RankReport11ds';
 // import RankAuditTool from './pages/RankAuditTool';
 import ManualRankEntry6to8 from './pages/ManualRankEntry6to8';
 import ManualRankEntry9to10 from './pages/ManualRankEntry9to10';
@@ -98,6 +99,7 @@ import DepartmentIndentds from './pages/DepartmentIndentds';
 import Feeapplicationds from './pages/Feeapplicationds';
 import DashFeeapplicationds from './pages/DashFeeapplicationds';
 import ViewFeeapplicationds from './pages/ViewFeeapplicationds';
+import StaffListds from './pages/StaffListds';
 
 
 
@@ -334,6 +336,7 @@ import Dashmtesto from './pages/Dashmtesto';
 import AdmissionForm from './pages/AdmissionForm';
 import ManageApplications from './pages/ManageApplications';
 import ApplicationDetailsView from './pages/ApplicationDetailsView';
+import StudentAdmissionProfile from './pages/StudentAdmissionProfile';
 import Dashmtestoadmin from './pages/Dashmtestoadmin';
 
 import CharacterizationOfDigitalLogic from './pages/CharacterizationOfDigitalLogic';
@@ -1391,12 +1394,22 @@ import Paymentstatusds from "./pages/Paymentstatusds";
 import Paymentcallbackds from "./pages/Paymentcallbackds";
 import Pgmasterconfigds from "./pages/Pgmasterconfigds";
 import Easebuzzconfigds from "./pages/Easebuzzconfigds";
+import Omniwareconfigds from "./pages/Omniwareconfigds";
+import Icicigatewayconfigds from "./pages/Icicigatewayconfigds";
+
 import Universalpaymentcallbackds from "./pages/Universalpaymentcallbackds";
 import EasebuzzTestInitiationds from "./pages/EasebuzzTestInitiationds";
+import OmniwareTestInitiationds from "./pages/OmniwareTestInitiationds";
+import IciciTestInitiationds from "./pages/IciciTestInitiationds";
+import IciciRefundPolicy from "./pages/IciciRefundPolicy";
+import IciciPrivacyPolicy from "./pages/IciciPrivacyPolicy";
 import Universalpaymenthistoryds from "./pages/Universalpaymenthistoryds";
+import Paymentcollectds from "./pages/Paymentcollectds";
+import Paymentcheckoutds from "./pages/Paymentcheckoutds";
 
 
 import DashboardCrmds from "./pages/DashboardCRMds";
+import CrmAnalyticsDashboard from "./pages/CrmAnalyticsDashboard";
 import Categoryds from "./pages/Categoryds";
 import Leadsds from "./pages/Leadsds";
 import Leaddetailds from "./pages/Leaddetailds";
@@ -1499,6 +1512,7 @@ import StoreManagerDashboardds2 from './pages/StoreManagerDashboardds2';
 import StoreMasterDatads2 from './pages/StoreMasterDatads2';
 import StoreGatePassds2 from './pages/StoreGatePassds2';
 import PurchaseOrderDashboardds2 from './pages/PurchaseOrderDashboardds2';
+import POPrintConfigds2 from './pages/POPrintConfigds2';
 import DeliveryDashboardds2 from './pages/DeliveryDashboardds2';
 import GatewaySecurityDashboard2 from './pages/GatewaySecurityDashboardds2';
 import FinancialAllocationDashboardds2 from './pages/FinancialAllocationDashboardds2';
@@ -1538,6 +1552,7 @@ import CrmdsReportsPage from './pages/crmdsReportsPage.jsx';
 import CrmdsOverdueLeadsPage from './pages/crmdsOverdueLeadsPage.jsx';
 import CrmdsCounsellorWiseLeadsReport from './pages/crmdsCounsellorWiseLeadsReport.jsx';
 import CrmdsPipelineStageWiseReport from './pages/crmdsPipelineStageWiseReport.jsx';
+import CrmdsCourseWisePipelineReport from './pages/CrmdsCourseWisePipelineReport.jsx';
 import CrmdsSourceWiseLeadsReport from './pages/crmdsSourceWiseLeadsReport.jsx';
 import CrmdsDateWiseNewLeads from './pages/crmdsDateWiseNewLeads.jsx';
 
@@ -1545,6 +1560,7 @@ import Crmreports2 from './pages/Crmreports2';
 
 import Dailyfeesreport1 from './pages/Dailyfeesreport1';
 import StockReportds from './pages/StockReportds';
+import { PurchasePRReportds2, PurchasePOReportds2 } from './pages/PurchaseReportsds2';
 import VendorsMasterds2 from './pages/VendorsMasterds2';
 import VendorCatalogds2 from './pages/VendorCatalogds2';
 
@@ -1686,11 +1702,14 @@ function App() {
                                         <Route path="/rfp-ai-analysis" element={<RfpAiAnalysisds />} />
 
                                         <Route path="/crmreports2" element={<Crmreports2 />} />
+                                        <Route path="/crmdsDailyCallingReport" element={<CrmdsDailyCallingReport />} />
                                         <Route path="/crmupcommingfollowup" element={<CrmdsReportsPage />} />
                                         <Route path="/crmh-dashboard" element={<CrmhDashboard />} />
+                                        <Route path="/crm-analytics-dashboard" element={<CrmAnalyticsDashboard />} />
                                         <Route path="/crmds-overdue-leads" element={<CrmdsOverdueLeadsPage />} />
                                         <Route path="/crmds-counsellor-wise-leads" element={<CrmdsCounsellorWiseLeadsReport />} />
                                         <Route path="/crmds-pipeline-stage-wise" element={<CrmdsPipelineStageWiseReport />} />
+                                        <Route path="/crmds-course-wise-pipeline" element={<CrmdsCourseWisePipelineReport />} />
                                         <Route path="/crmds-source-wise-leads" element={<CrmdsSourceWiseLeadsReport />} />
                                         <Route path="/crmdatewisenewleads" element={<CrmdsDateWiseNewLeads />} />
                                         <Route path="/calldialerds" element={<CallDialerds />} />
@@ -1712,6 +1731,7 @@ function App() {
                                         {/* Purchasing Module Routes */}
                                         <Route path="/role/ahoi" element={<RoleLayout><Dashmahoi /></RoleLayout>} />
                                         <Route path="/role/purchase-order-dashboard2" element={<RoleLayout><PurchaseOrderDashboardds2 /></RoleLayout>} />
+                                        <Route path="/role/po-print-config" element={<RoleLayout><POPrintConfigds2 /></RoleLayout>} />
                                         <Route path="/role/PurchaseCellInventoryds2" element={<RoleLayout><PurchaseCellInventoryds2 /></RoleLayout>} />
                                         <Route path="/role/purchasing-master-data2" element={<RoleLayout><PurchasingMasterDatads2 /></RoleLayout>} />
                                         <Route path="/role/ApprovalConfigurationds2" element={<RoleLayout><ApprovalConfigurationds2 /></RoleLayout>} />
@@ -1740,6 +1760,8 @@ function App() {
                                         <Route path="/role/staff-profile2" element={<RoleLayout><StaffProfileds2 /></RoleLayout>} />
                                         <Route path="/role/delivery-type-master2" element={<RoleLayout><DeliveryTypeMasterds2 /></RoleLayout>} />
                                         <Route path="/role/stock-reportds2" element={<RoleLayout><StockReportds /></RoleLayout>} />
+                                        <Route path="/role/purchase-pr-reportds2" element={<RoleLayout><PurchasePRReportds2 /></RoleLayout>} />
+                                        <Route path="/role/purchase-po-reportds2" element={<RoleLayout><PurchasePOReportds2 /></RoleLayout>} />
                                         <Route path="/role/vendors-masterds2" element={<RoleLayout><VendorsMasterds2 /></RoleLayout>} />
                                         <Route path="/role/vendor-catalogds2" element={<RoleLayout><VendorCatalogds2 /></RoleLayout>} />
                                         <Route path="/role/PRApproverConfigds" element={<RoleLayout><PRApproverConfigds /></RoleLayout>} />
@@ -1766,6 +1788,8 @@ function App() {
                                         <Route path="/ItemCategoryds2" element={<RoleLayout><ItemCategoryds2 /></RoleLayout>} />
                                         <Route path="/ItemTypeds2" element={<RoleLayout><ItemTypeds2 /></RoleLayout>} />
                                         <Route path="/stock-reportds2" element={<RoleLayout><StockReportds /></RoleLayout>} />
+                                        <Route path="/purchase-pr-reportds2" element={<RoleLayout><PurchasePRReportds2 /></RoleLayout>} />
+                                        <Route path="/purchase-po-reportds2" element={<RoleLayout><PurchasePOReportds2 /></RoleLayout>} />
                                         <Route path="/local-purchase2" element={<RoleLayout><LocalPurchaseds2 /></RoleLayout>} />
                                         <Route path="/local-grn2" element={<RoleLayout><LocalGRNds2 /></RoleLayout>} />
                                         <Route path="/vendors-masterds2" element={<RoleLayout><VendorsMasterds2 /></RoleLayout>} />
@@ -2592,7 +2616,8 @@ function App() {
                                         <Route path="/institutionsds" element={<Institutionsds />} />
                                         <Route path="/bulkleadsds" element={<BulkLeadActionsds />} />
                                         <Route path="/feesprovds" element={<Feesprovds />} />
-                                        <Route path="/feeapplicationds" element={<Feeapplicationds />} />
+                                        <Route path="/viewfeeapplicationds/:id" element={<ViewFeeapplicationds />} />
+                                        <Route path="/staff/list" element={<StaffListds />} />
                                         <Route path="/dashfeeapplicationds" element={<DashFeeapplicationds />} />
                                         <Route path="/provisionalfeereportds" element={<ProvisionalFeeReportds />} />
                                         <Route path="/facultyrequestapprovalds" element={<FacultyRequestApprovalds />} />
@@ -2906,8 +2931,15 @@ function App() {
                                         <Route path="/paymentgatewayconfigds" element={<Paymentgatewayconfigds />} />
                                         <Route path="/pgmasterconfigds" element={<Pgmasterconfigds />} />
                                         <Route path="/easebuzzconfigds" element={<Easebuzzconfigds />} />
+                                        <Route path="/omniwareconfigds" element={<Omniwareconfigds />} />
+                                        <Route path="/icicigatewayconfigds" element={<Icicigatewayconfigds />} />
+
                                         <Route path="/universalpaymentcallbackds" element={<Universalpaymentcallbackds />} />
                                         <Route path="/easebuzztestinitiationds" element={<EasebuzzTestInitiationds />} />
+                                        <Route path="/omniwaretestinitiationds" element={<OmniwareTestInitiationds />} />
+                                        <Route path="/icicitestinitiationds" element={<IciciTestInitiationds />} />
+                                        <Route path="/icici-refund-policy" element={<IciciRefundPolicy />} />
+                                        <Route path="/icici-privacy-policy" element={<IciciPrivacyPolicy />} />
                                         <Route path="/universalpaymenthistoryds" element={<Universalpaymenthistoryds />} />
 
 
@@ -2915,6 +2947,8 @@ function App() {
                                         <Route path="/platformchargesds" element={<Platformchargesds />} />
                                         <Route path="/couponmanagementds" element={<Couponmanagementds />} />
                                         <Route path="/paymentinitiationds" element={<Paymentinitiationds />} />
+                                        <Route path="/paymentcollectds" element={<Paymentcollectds />} />
+                                        <Route path="/paymentcheckoutds" element={<Paymentcheckoutds />} />
                                         <Route path="/paymenthistoryds" element={<Paymenthistoryds />} />
                                         <Route path="/paymentstatusds" element={<Paymentstatusds />} />
                                         <Route path="/paymentcallbackds" element={<Paymentcallbackds />} />
@@ -3309,6 +3343,7 @@ function App() {
                                         <Route path="/studentmarksheetviewpage6to8ds" element={<StudentMarksheetViewPage6to8ds />} />
                                         <Route path="/studentmarksheetviewpage9to10ds" element={<StudentMarksheetViewPage9to10ds />} />
                                         <Route path="/rankreportds" element={<RankReportds />} />
+                                        <Route path="/rankreport11ds" element={<RankReport11ds />} />
                                         <Route path="/manual-rank-6to8" element={<ManualRankEntry6to8 />} />
                                         <Route path="/manual-rank-9to10" element={<ManualRankEntry9to10 />} />
                                         <Route path="/manual-rank-11to12" element={<ManualRankEntry11to12 />} />
@@ -3337,6 +3372,7 @@ function App() {
                                         <Route path="/admission/form/:colid" element={<AdmissionForm />} />
                                         <Route path="/admission/manage" element={<ManageApplications />} />
                                         <Route path="/admission/details/:id" element={<ApplicationDetailsView />} />
+                                        <Route path="/admission/student-profile" element={<StudentAdmissionProfile />} />
 
                                         {/* Dynamic Question Bank Format Routes */}
                                         <Route path="/managedynamicformatds/:questionbankcode" element={<ManageDynamicFormatds />} />

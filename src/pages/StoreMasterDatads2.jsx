@@ -40,6 +40,7 @@ const StoreMasterDatads2 = () => {
         if (tabValue === 0) { setCurrentContext('item'); await fetchItems(); }
         if (tabValue === 1) { setCurrentContext('category'); await fetchCategories(); }
         if (tabValue === 2) { setCurrentContext('type'); await fetchTypes(); }
+        if (tabValue === 3) { setCurrentContext('unit'); await fetchUnits(); }
         setLoading(false);
     };
 
@@ -91,6 +92,11 @@ const StoreMasterDatads2 = () => {
                 if (formMode === 'create') await ep1.post('/api/v2/additemtypeds2', payload);
                 else await ep1.post(`/api/v2/updateitemtypeds2?id=${currentItem._id}`, payload);
                 fetchTypes();
+            } else if (currentContext === 'unit') {
+                payload.name = currentItem.unitname;
+                if (formMode === 'create') await ep1.post('/api/v2/additemunitds2', payload);
+                else await ep1.post(`/api/v2/updateitemunitds2?id=${currentItem._id}`, payload);
+                fetchUnits();
             }
             alert("Saved successfully");
             setFormOpen(false);
@@ -123,6 +129,9 @@ const StoreMasterDatads2 = () => {
                         } else if (currentContext === 'type') {
                             payload.name = data[i].itemtype || data[i].name;
                             await ep1.post('/api/v2/additemtypeds2', payload);
+                        } else if (currentContext === 'unit') {
+                            payload.name = data[i].unitname || data[i].name;
+                            await ep1.post('/api/v2/additemunitds2', payload);
                         }
                         
                         success++;
@@ -150,6 +159,9 @@ const StoreMasterDatads2 = () => {
         } else if (currentContext === 'type') {
             headers = [{ itemtype: 'Consumable', description: 'Items that are used up and need replacement' }];
             filename = "Type_Template.xlsx";
+        } else if (currentContext === 'unit') {
+            headers = [{ unitname: 'Nos', unitcode: 'NOS', description: 'Numbers' }];
+            filename = "Unit_Template.xlsx";
         }
         
         const ws = XLSX.utils.json_to_sheet(headers);
@@ -173,6 +185,8 @@ const StoreMasterDatads2 = () => {
                 await ep1.get(`/api/v2/deleteitemcategoryds2?id=${id}`);
             } else if (currentContext === 'type') {
                 await ep1.get(`/api/v2/deleteitemtypeds2?id=${id}`);
+            } else if (currentContext === 'unit') {
+                await ep1.get(`/api/v2/deleteitemunitds2?id=${id}`);
             }
             alert("Deleted successfully");
             fetchInitialData();
@@ -220,6 +234,12 @@ const StoreMasterDatads2 = () => {
             { field: 'description', headerName: 'Description', width: 350 },
             { field: 'status', headerName: 'Status', width: 150 },
             actionColumn
+        ],
+        unit: [
+            { field: 'unitname', headerName: 'Unit Name', width: 250 },
+            { field: 'unitcode', headerName: 'Unit Code', width: 150 },
+            { field: 'description', headerName: 'Description', width: 350 },
+            actionColumn
         ]
     };
 
@@ -234,6 +254,7 @@ const StoreMasterDatads2 = () => {
                 <Tab label="Item Master" />
                 <Tab label="Categories" />
                 <Tab label="Types" />
+                <Tab label="Units" />
             </Tabs>
 
             <Box sx={{ mb: 2, display: 'flex', gap: 2, justifyContent: 'flex-end' }}>
@@ -248,7 +269,7 @@ const StoreMasterDatads2 = () => {
             </Box>
 
             <Paper sx={{ height: 600 }}>
-                <DataGrid rows={tabValue === 0 ? items : (tabValue === 1 ? itemCategories : itemTypes)} columns={columns[currentContext]} loading={loading} />
+                <DataGrid rows={tabValue === 0 ? items : (tabValue === 1 ? itemCategories : (tabValue === 2 ? itemTypes : itemUnits))} columns={columns[currentContext]} loading={loading} />
             </Paper>
 
             <Dialog open={formOpen} onClose={() => setFormOpen(false)} maxWidth="sm" fullWidth>
@@ -272,10 +293,24 @@ const StoreMasterDatads2 = () => {
                                     </Select>
                                 </FormControl>
                             </Grid>
+                            <Grid item xs={12}>
+                                <FormControl fullWidth><InputLabel>Unit</InputLabel>
+                                    <Select value={currentItem.unit || ''} label="Unit" onChange={e => setCurrentItem({...currentItem, unit: e.target.value})}>
+                                        {itemUnits.map(u => <MenuItem key={u.id} value={u.unitname}>{u.unitname}</MenuItem>)}
+                                    </Select>
+                                </FormControl>
+                            </Grid>
                         </Grid>
                     )}
                     {currentContext === 'category' && <TextField fullWidth label="Category Name" value={currentItem.name || ''} onChange={e => setCurrentItem({...currentItem, name: e.target.value})} />}
                     {currentContext === 'type' && <TextField fullWidth label="Type Name" value={currentItem.itemtype || ''} onChange={e => setCurrentItem({...currentItem, itemtype: e.target.value})} />}
+                    {currentContext === 'unit' && (
+                        <Grid container spacing={2}>
+                            <Grid item xs={12}><TextField fullWidth label="Unit Name" value={currentItem.unitname || ''} onChange={e => setCurrentItem({...currentItem, unitname: e.target.value})} /></Grid>
+                            <Grid item xs={12}><TextField fullWidth label="Unit Code" value={currentItem.unitcode || ''} onChange={e => setCurrentItem({...currentItem, unitcode: e.target.value})} /></Grid>
+                            <Grid item xs={12}><TextField fullWidth label="Description" value={currentItem.description || ''} onChange={e => setCurrentItem({...currentItem, description: e.target.value})} /></Grid>
+                        </Grid>
+                    )}
                 </DialogContent>
                 <DialogActions><Button onClick={() => setFormOpen(false)}>Cancel</Button><Button variant="contained" onClick={handleFormSubmit}>Save</Button></DialogActions>
             </Dialog>

@@ -1,11 +1,10 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
     Container,
     Box,
     Typography,
     Button,
     Paper,
-    IconButton,
     TextField,
     MenuItem,
     Chip,
@@ -16,11 +15,6 @@ import {
     Alert,
     Snackbar,
     Grid,
-    Tooltip,
-    InputAdornment,
-    Card,
-    CardContent,
-    Autocomplete,
     CircularProgress,
     List,
     ListItem,
@@ -29,18 +23,7 @@ import {
 } from "@mui/material";
 import {
     Add as AddIcon,
-    Visibility as ViewIcon,
-    Phone as PhoneIcon,
-    Email as EmailIcon,
-    WhatsApp as WhatsAppIcon,
-    Search as SearchIcon,
-    FilterList as FilterIcon,
     Refresh as RefreshIcon,
-    Edit as EditIcon,
-    ArrowBack as BackIcon,
-    Delete as DeleteIcon,
-    Note as NoteIcon,
-    School as SchoolIcon,
     CheckCircle as CheckCircleIcon,
 } from "@mui/icons-material";
 import {
@@ -52,10 +35,13 @@ import {
     GridToolbarDensitySelector,
     GridToolbarQuickFilter,
 } from "@mui/x-data-grid";
-import { useNavigate } from "react-router-dom";
-import dayjs from "dayjs";
 import ep1 from "../api/ep1";
 import global1 from "./global1";
+import generateAdmissionLetterPDF from "../utils/generateadmissionletter";
+
+const currentYear = new Date().getFullYear().toString();
+const normalizeStage = (value) => String(value || "").trim().toLowerCase();
+const CONFIRM_ADMISSION_STAGES = ["admitted", "admission", "admission done", "fee paid", "confirm admission", "confirmed admission"];
 
 const CustomToolbar = () => {
     return (
@@ -71,18 +57,26 @@ const CustomToolbar = () => {
 };
 
 const ConfirmAdmissionds = () => {
-    const navigate = useNavigate();
     const [leads, setLeads] = useState([]);
     const [loading, setLoading] = useState(false);
     const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "success" });
-    const [pipelineStages, setPipelineStages] = useState([]);
     const [finalStages, setFinalStages] = useState([]);
+    const [institutionDetails, setInstitutionDetails] = useState({});
 
     // Admission Dialog State
     const [openAdmissionDialog, setOpenAdmissionDialog] = useState(false);
     const [selectedLead, setSelectedLead] = useState(null);
     const [fetchedFees, setFetchedFees] = useState([]);
+    const [feeOptionRows, setFeeOptionRows] = useState([]);
     const [fetchingFees, setFetchingFees] = useState(false);
+    const [feeType, setFeeType] = useState("provisional");
+    const [documentLinks, setDocumentLinks] = useState([
+        { documentname: "Student Photo", doclink: "", remarks: "" },
+        { documentname: "10th Marksheet", doclink: "", remarks: "" },
+        { documentname: "12th Marksheet", doclink: "", remarks: "" },
+        { documentname: "Leaving Certificate", doclink: "", remarks: "" },
+        { documentname: "Aadhaar Card", doclink: "", remarks: "" },
+    ]);
     const [admissionFormData, setAdmissionFormData] = useState({
         name: "",
         email: "",
@@ -94,24 +88,72 @@ const ConfirmAdmissionds = () => {
         regno: "",
         department: "",
         programcode: "",
-        admissionyear: new Date().getFullYear().toString(),
+        admissionyear: currentYear,
         semester: "1",
+        feecategory: "",
         section: "A",
         concession: 0,
     });
 
     const [programs, setPrograms] = useState([]);
 
+    const feeOptions = useMemo(() => {
+        const unique = (field, rows = feeOptionRows) => [...new Set(rows.map((row) => row[field]).filter(Boolean))].sort();
+        const byProgram = admissionFormData.programcode
+            ? feeOptionRows.filter((row) => row.programcode === admissionFormData.programcode)
+            : feeOptionRows;
+        const byYear = admissionFormData.admissionyear
+            ? byProgram.filter((row) => row.academicyear === admissionFormData.admissionyear)
+            : byProgram;
+        const bySemester = admissionFormData.semester
+            ? byYear.filter((row) => String(row.semester) === String(admissionFormData.semester))
+            : byYear;
+
+        return {
+            programcodes: unique("programcode"),
+            academicyears: unique("academicyear", byProgram),
+            semesters: unique("semester", byYear),
+            feecategories: unique("feecategory", bySemester),
+        };
+    }, [admissionFormData.admissionyear, admissionFormData.programcode, admissionFormData.semester, feeOptionRows]);
+
+    const totalFeeAmount = useMemo(
+        () => fetchedFees.reduce((acc, curr) => acc + Number(curr.amount || 0), 0),
+        [fetchedFees]
+    );
+    const netPayable = Math.max(0, totalFeeAmount - Number(admissionFormData.concession || 0));
+
     useEffect(() => {
         fetchPipelineStages();
         fetchPrograms();
+        fetchInstitutionDetails();
     }, []);
 
-    useEffect(() => {
-        if (finalStages.length > 0) {
-            fetchLeads();
+    const fetchFeeOptions = useCallback(async (selectedFeeType, preferred = {}) => {
+        setFetchingFees(true);
+        try {
+            const res = await ep1.post("/api/v2/admission/fees", {
+                colid: global1.colid,
+                feeType: selectedFeeType,
+            });
+            const rows = res.data.data || [];
+            setFeeOptionRows(rows);
+
+            const has = (field, value) => rows.some((row) => String(row[field]) === String(value));
+            setAdmissionFormData((prev) => ({
+                ...prev,
+                programcode: has("programcode", preferred.programcode || prev.programcode) ? (preferred.programcode || prev.programcode) : "",
+                admissionyear: has("academicyear", preferred.admissionyear || prev.admissionyear) ? (preferred.admissionyear || prev.admissionyear) : "",
+                semester: has("semester", preferred.semester || prev.semester) ? (preferred.semester || prev.semester) : "",
+                feecategory: has("feecategory", preferred.feecategory || prev.feecategory) ? (preferred.feecategory || prev.feecategory) : "",
+            }));
+        } catch (err) {
+            setFeeOptionRows([]);
+            showSnackbar(err.response?.data?.message || "Unable to load fee options", "error");
+        } finally {
+            setFetchingFees(false);
         }
-    }, [finalStages]);
+    }, []);
 
     // NEW: Function to fetch applicable fees based on form criteria
     const fetchApplicableFees = async () => {
@@ -121,18 +163,20 @@ const ConfirmAdmissionds = () => {
         }
         setFetchingFees(true);
         try {
-            const res = await ep1.post("/api/v2/getfeesprovds", {
+            const res = await ep1.post("/api/v2/admission/fees", {
                 colid: global1.colid,
                 programcode: admissionFormData.programcode,
                 academicyear: admissionFormData.admissionyear,
                 semester: admissionFormData.semester,
+                feecategory: admissionFormData.feecategory,
+                feeType,
             });
             if (res.data.success) {
-                // Filter client side for strict matching
                 const filtered = res.data.data.filter(f => 
                     f.programcode === admissionFormData.programcode &&
                     f.academicyear === admissionFormData.admissionyear &&
-                    f.semester === admissionFormData.semester
+                    String(f.semester) === String(admissionFormData.semester) &&
+                    (!admissionFormData.feecategory || f.feecategory === admissionFormData.feecategory)
                 );
                 setFetchedFees(filtered);
                 if (filtered.length === 0) {
@@ -148,14 +192,24 @@ const ConfirmAdmissionds = () => {
 
     const fetchPrograms = async () => {
         try {
-            const res = await ep1.get("/api/v2/getallprogrammasterds", {
-                params: { colid: global1.colid }
+            const res = await ep1.get("/api/v2/getallprogramsds", {
+                params: { colid: global1.colid, is_active: "Yes" }
             });
-            if (res.data.status === "Success") {
-                setPrograms(res.data.data);
-            }
+            setPrograms(res.data.data || []);
         } catch (err) {
             console.error("Error fetching programs:", err);
+            setPrograms([]);
+        }
+    };
+
+    const fetchInstitutionDetails = async () => {
+        try {
+            const res = await ep1.get("/api/v2/checkinstitutionsds", {
+                params: { colid: global1.colid }
+            });
+            setInstitutionDetails(res.data.data?.institutions?.[0] || {});
+        } catch (err) {
+            setInstitutionDetails({});
         }
     };
 
@@ -166,8 +220,9 @@ const ConfirmAdmissionds = () => {
             });
             if (res.data.status === "Success") {
                 const stages = res.data.data;
-                setPipelineStages(stages);
-                const final = stages.filter(s => s.is_final_stage).map(s => s.stagename);
+                const final = stages
+                    .filter(s => s.is_final_stage || CONFIRM_ADMISSION_STAGES.includes(normalizeStage(s.stagename)))
+                    .map(s => s.stagename);
                 setFinalStages(final);
             }
         } catch (err) {
@@ -175,14 +230,16 @@ const ConfirmAdmissionds = () => {
         }
     };
 
-    const fetchLeads = async () => {
+    const fetchLeads = useCallback(async () => {
         setLoading(true);
         try {
             const params = {
                 colid: global1.colid,
                 user: global1.user,
                 role: global1.role,
-                pipeline_stage: "All" // We fetch all and filter client side or backend should support array
+                pipeline_stage: "All",
+                page: 1,
+                pageSize: 1000
             };
 
             // Ideally backend should support filtering by multiple stages or we fetch all and filter here
@@ -190,10 +247,18 @@ const ConfirmAdmissionds = () => {
             const res = await ep1.get("/api/v2/getallleadsadmin", { params });
 
             const allLeads = res.data.data;
-            const admittedLeads = allLeads.filter(lead => 
-                finalStages.includes(lead.pipeline_stage) && 
-                lead.leadstatus !== "Converted"
-            );
+            const allowedStages = new Set([
+                ...finalStages.map(normalizeStage),
+                ...CONFIRM_ADMISSION_STAGES,
+            ]);
+            const admittedLeads = allLeads.filter((lead) => {
+                const stage = normalizeStage(lead.pipeline_stage);
+                const status = normalizeStage(lead.leadstatus);
+                return (
+                    (allowedStages.has(stage) || allowedStages.has(status)) &&
+                    status !== "converted"
+                );
+            });
 
             setLeads(admittedLeads);
         } catch (err) {
@@ -201,13 +266,26 @@ const ConfirmAdmissionds = () => {
             showSnackbar("Failed to fetch leads", "error");
         }
         setLoading(false);
-    };
+    }, [finalStages]);
+
+    useEffect(() => {
+        fetchLeads();
+    }, [finalStages, fetchLeads]);
 
     const handleOpenAdmissionDialog = (lead) => {
         setSelectedLead(lead);
         const matchedProgram = programs.find(p => p.course_name === lead.program || p.course_name === lead.course_interested);
         setFetchedFees([]); // Reset fees list
-        setAdmissionFormData({
+        setFeeOptionRows([]);
+        setFeeType("provisional");
+        setDocumentLinks([
+            { documentname: "Student Photo", doclink: "", remarks: "" },
+            { documentname: "10th Marksheet", doclink: "", remarks: "" },
+            { documentname: "12th Marksheet", doclink: "", remarks: "" },
+            { documentname: "Leaving Certificate", doclink: "", remarks: "" },
+            { documentname: "Aadhaar Card", doclink: "", remarks: "" },
+        ]);
+        const nextForm = {
             name: lead.name || "",
             email: lead.email || "",
             phone: lead.phone || "",
@@ -218,16 +296,27 @@ const ConfirmAdmissionds = () => {
             regno: "",
             department: lead.course_interested || "",
             programcode: matchedProgram ? matchedProgram.course_code : "",
-            admissionyear: new Date().getFullYear().toString(),
+            admissionyear: currentYear,
             semester: "1",
+            feecategory: "",
             section: "A",
             concession: 0,
-        });
+        };
+        setAdmissionFormData(nextForm);
         setOpenAdmissionDialog(true);
+        fetchFeeOptions("provisional", nextForm);
     };
 
-    const handleConfirmAdmission = async () => {
-        if (!admissionFormData.regno || !admissionFormData.department || !admissionFormData.programcode) {
+    const generateRegno = () => {
+        const sourceCode = admissionFormData.programcode || admissionFormData.department || admissionFormData.course_interested || "STU";
+        const code = sourceCode.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 8) || "STU";
+        const year = String(admissionFormData.admissionyear || new Date().getFullYear()).split("-")[0].slice(-2);
+        const suffix = Math.floor(1000 + Math.random() * 9000);
+        setAdmissionFormData((prev) => ({ ...prev, regno: `${code}${year}${suffix}` }));
+    };
+
+    const handleConfirmAdmission = async (generateLetter = false) => {
+        if (!admissionFormData.department || !admissionFormData.programcode) {
             showSnackbar("Please fill all required fields", "warning");
             return;
         }
@@ -240,11 +329,24 @@ const ConfirmAdmissionds = () => {
             const payload = {
                 lead_id: selectedLead._id,
                 colid: global1.colid,
+                feeType,
+                documents: documentLinks.filter((doc) => doc.doclink?.trim()),
                 ...admissionFormData
             };
             const res = await ep1.post("/api/v2/confirmadmissionds", payload);
             if (res.data.success) {
                 showSnackbar("Admission Confirmed!", "success");
+                if (generateLetter) {
+                    await generateAdmissionLetterPDF({
+                        ...admissionFormData,
+                        ...res.data.data,
+                        userId: res.data.data?.email,
+                        feeType: feeType === "fees" ? "Fees" : "Provisional Fee",
+                        feeItems: fetchedFees,
+                        institution: institutionDetails,
+                        colid: global1.colid,
+                    });
+                }
                 setOpenAdmissionDialog(false);
                 fetchLeads();
             } else {
@@ -378,12 +480,19 @@ const ConfirmAdmissionds = () => {
 
                         {/* New Fields */}
                         <TextField
-                            label="Registration No (Required)"
+                            label="Registration No"
                             value={admissionFormData.regno}
                             onChange={(e) => setAdmissionFormData({ ...admissionFormData, regno: e.target.value })}
                             fullWidth
-                            required
+                            helperText="Generate or enter manually. Leave blank to auto-generate on confirm."
                         />
+                        <Button
+                            variant="outlined"
+                            onClick={generateRegno}
+                            sx={{ alignSelf: "flex-start", textTransform: "none", fontWeight: 700 }}
+                        >
+                            Generate Reg No
+                        </Button>
                         <TextField
                             label="Department (Required)"
                             value={admissionFormData.department}
@@ -392,25 +501,68 @@ const ConfirmAdmissionds = () => {
                             required
                         />
                         <TextField
+                            select
+                            label="Fee Type"
+                            value={feeType}
+                            onChange={(e) => {
+                                const nextFeeType = e.target.value;
+                                setFeeType(nextFeeType);
+                                setFetchedFees([]);
+                                setAdmissionFormData((prev) => ({ ...prev, programcode: "", admissionyear: "", semester: "", feecategory: "" }));
+                                fetchFeeOptions(nextFeeType);
+                            }}
+                            fullWidth
+                        >
+                            <MenuItem value="provisional">Provisional Fee</MenuItem>
+                            <MenuItem value="fees">Fees</MenuItem>
+                        </TextField>
+                        <TextField
+                            select
                             label="Program Code (Required)"
                             value={admissionFormData.programcode}
-                            onChange={(e) => setAdmissionFormData({ ...admissionFormData, programcode: e.target.value })}
+                            onChange={(e) => setAdmissionFormData({ ...admissionFormData, programcode: e.target.value, admissionyear: "", semester: "", feecategory: "" })}
                             fullWidth
                             required
                             helperText={!admissionFormData.programcode ? "Required: Enter the course code (e.g., BSC-CS)" : ""}
-                        />
+                        >
+                            {feeOptions.programcodes.map((option) => (
+                                <MenuItem key={option} value={option}>{option}</MenuItem>
+                            ))}
+                        </TextField>
                         <TextField
+                            select
                             label="Admission Year"
                             value={admissionFormData.admissionyear}
-                            onChange={(e) => setAdmissionFormData({ ...admissionFormData, admissionyear: e.target.value })}
+                            onChange={(e) => setAdmissionFormData({ ...admissionFormData, admissionyear: e.target.value, semester: "", feecategory: "" })}
                             fullWidth
-                        />
+                        >
+                            {feeOptions.academicyears.map((option) => (
+                                <MenuItem key={option} value={option}>{option}</MenuItem>
+                            ))}
+                        </TextField>
                         <TextField
+                            select
                             label="Semester"
                             value={admissionFormData.semester}
-                            onChange={(e) => setAdmissionFormData({ ...admissionFormData, semester: e.target.value })}
+                            onChange={(e) => setAdmissionFormData({ ...admissionFormData, semester: e.target.value, feecategory: "" })}
                             fullWidth
-                        />
+                        >
+                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((option) => (
+                                <MenuItem key={option} value={String(option)}>{option}</MenuItem>
+                            ))}
+                        </TextField>
+                        <TextField
+                            select
+                            label="Fee Category"
+                            value={admissionFormData.feecategory}
+                            onChange={(e) => setAdmissionFormData({ ...admissionFormData, feecategory: e.target.value })}
+                            fullWidth
+                        >
+                            <MenuItem value="">All Categories</MenuItem>
+                            {feeOptions.feecategories.map((option) => (
+                                <MenuItem key={option} value={option}>{option}</MenuItem>
+                            ))}
+                        </TextField>
                         <TextField
                             label="Section"
                             value={admissionFormData.section}
@@ -454,7 +606,7 @@ const ConfirmAdmissionds = () => {
                                                     secondary={`${fee.feegroup} | ${fee.feecategory}`} 
                                                 />
                                                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                                    ₹{fee.amount}
+                                                    Rs. {Number(fee.amount || 0).toLocaleString("en-IN")}
                                                 </Typography>
                                             </ListItem>
                                         ))}
@@ -463,19 +615,19 @@ const ConfirmAdmissionds = () => {
                                     <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                                         <Typography variant="body2" color="text.secondary">Total Basic Fee:</Typography>
                                         <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                            ₹{fetchedFees.reduce((acc, curr) => acc + curr.amount, 0)}
+                                            Rs. {totalFeeAmount.toLocaleString("en-IN")}
                                         </Typography>
                                     </Box>
                                     <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                                         <Typography variant="body2" color="error">Applied Concession:</Typography>
                                         <Typography variant="body2" color="error" sx={{ fontWeight: 600 }}>
-                                            -₹{admissionFormData.concession}
+                                            -Rs. {Number(admissionFormData.concession || 0).toLocaleString("en-IN")}
                                         </Typography>
                                     </Box>
                                     <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 0.5 }}>
                                         <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Net Payable:</Typography>
                                         <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 800 }}>
-                                            ₹{Math.max(0, fetchedFees.reduce((acc, curr) => acc + curr.amount, 0) - admissionFormData.concession)}
+                                            Rs. {netPayable.toLocaleString("en-IN")}
                                         </Typography>
                                     </Box>
                                 </Box>
@@ -485,13 +637,72 @@ const ConfirmAdmissionds = () => {
                                 </Typography>
                             )}
                         </Paper>
+
+                        <Divider sx={{ my: 2 }} />
+                        <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                            Student Documents
+                        </Typography>
+                        {documentLinks.map((doc, index) => (
+                            <Grid container spacing={1} key={doc.documentname} alignItems="center">
+                                <Grid item xs={12} sm={4}>
+                                    <TextField
+                                        label="Document"
+                                        size="small"
+                                        value={doc.documentname}
+                                        onChange={(e) => {
+                                            const next = [...documentLinks];
+                                            next[index].documentname = e.target.value;
+                                            setDocumentLinks(next);
+                                        }}
+                                        fullWidth
+                                    />
+                                </Grid>
+                                <Grid item xs={12} sm={5}>
+                                    <TextField
+                                        label="Document Link"
+                                        size="small"
+                                        value={doc.doclink}
+                                        onChange={(e) => {
+                                            const next = [...documentLinks];
+                                            next[index].doclink = e.target.value;
+                                            setDocumentLinks(next);
+                                        }}
+                                        fullWidth
+                                    />
+                                </Grid>
+                                <Grid item xs={12} sm={3}>
+                                    <TextField
+                                        label="Remarks"
+                                        size="small"
+                                        value={doc.remarks}
+                                        onChange={(e) => {
+                                            const next = [...documentLinks];
+                                            next[index].remarks = e.target.value;
+                                            setDocumentLinks(next);
+                                        }}
+                                        fullWidth
+                                    />
+                                </Grid>
+                            </Grid>
+                        ))}
+                        <Button
+                            size="small"
+                            startIcon={<AddIcon />}
+                            onClick={() => setDocumentLinks([...documentLinks, { documentname: "", doclink: "", remarks: "" }])}
+                            sx={{ alignSelf: "flex-start" }}
+                        >
+                            Add Document
+                        </Button>
                     </Box>
 
                 </DialogContent>
                 <DialogActions sx={{ p: 3 }}>
                     <Button onClick={() => setOpenAdmissionDialog(false)} color="inherit">Cancel</Button>
-                    <Button onClick={handleConfirmAdmission} variant="contained" color="success">
+                    <Button onClick={() => handleConfirmAdmission(false)} variant="contained" color="success">
                         Confirm & Create Student
+                    </Button>
+                    <Button onClick={() => handleConfirmAdmission(true)} variant="contained">
+                        Confirm & Generate PDF
                     </Button>
                 </DialogActions>
             </Dialog>

@@ -33,7 +33,10 @@ import ep1 from "../api/ep1";
 import global1 from "./global1";
 import { mainListItems, secondaryListItems } from "./menucas1";
 import dayjs from "dayjs";
-import * as XLSX from "xlsx";
+import { saveAs } from "file-saver";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
+import { addPdfReportHeader, createReportWorkbook, writeReportWorkbook } from "../utils/crmReportExport";
 
 const SidebarWidth = 250;
 
@@ -112,10 +115,60 @@ const ProvisionalFeeReportds = () => {
   }, []);
 
   const handleExport = () => {
-    const ws = XLSX.utils.json_to_sheet(leads);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Report');
-    XLSX.writeFile(wb, "provisional_fee_report.xlsx");
+    const headers = [
+      "Student Name", "Phone", "Email", "Institution", "Program", "Category", "Source",
+      "Date of Visit", "Location", "Counter Counselor", "Assigned To"
+    ];
+    const rows = leads.map((lead) => [
+      lead.name || "",
+      lead.phone || "",
+      lead.email || "",
+      lead.institution || "",
+      lead.program || "",
+      lead.category || "",
+      lead.source || "",
+      lead.dateofvisit ? dayjs(lead.dateofvisit).format("DD/MM/YYYY") : "NA",
+      lead.location || "",
+      lead.countercounserloername || "",
+      lead.assignedto || ""
+    ]);
+    const workbook = createReportWorkbook({
+      title: "Provisional Fee Report",
+      sheetName: "Report",
+      filters: { "College ID": global1.colid, "Report Type": "Provisional Fee Paid Leads" },
+      headers,
+      rows,
+      totalRow: [`Total Leads: ${leads.length}`, "", "", "", "", "", "", "", "", "", ""]
+    });
+    saveAs(new Blob([writeReportWorkbook(workbook)], { type: "application/octet-stream" }), "provisional_fee_report.xlsx");
+  };
+
+  const handleExportPdf = () => {
+    const pdf = new jsPDF("l", "mm", "a4");
+    const startY = addPdfReportHeader(pdf, "Provisional Fee Report", {
+      "College ID": global1.colid,
+      "Report Type": "Provisional Fee Paid Leads"
+    }, [25, 118, 210]);
+
+    autoTable(pdf, {
+      startY,
+      head: [["Student Name", "Phone", "Institution", "Program", "Source", "Date of Visit", "Assigned To"]],
+      body: leads.map((lead) => [
+        lead.name || "",
+        lead.phone || "",
+        lead.institution || "",
+        lead.program || "",
+        lead.source || "",
+        lead.dateofvisit ? dayjs(lead.dateofvisit).format("DD/MM/YYYY") : "NA",
+        lead.assignedto || ""
+      ]),
+      foot: [[`Total Leads: ${leads.length}`, "", "", "", "", "", ""]],
+      headStyles: { fillColor: [25, 118, 210], textColor: 255 },
+      footStyles: { fillColor: [25, 118, 210], textColor: 255, fontStyle: "bold" },
+      styles: { fontSize: 8 }
+    });
+
+    pdf.save("provisional_fee_report.pdf");
   };
 
   const columns = [
@@ -212,6 +265,14 @@ const ProvisionalFeeReportds = () => {
                 onClick={handleExport}
               >
                 Export
+              </Button>
+              <Button
+                variant="contained"
+                color="primary"
+                style={{ padding: '5px 10px', fontSize: '12px', marginRight: '4px', height: '30px', width: '80px' }}
+                onClick={handleExportPdf}
+              >
+                PDF
               </Button>
               <Button
                 variant="contained"

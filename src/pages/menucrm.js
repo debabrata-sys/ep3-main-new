@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { styled } from '@mui/material/styles';
 import MuiAccordion from '@mui/material/Accordion';
 import MuiAccordionSummary from '@mui/material/AccordionSummary';
@@ -25,8 +25,7 @@ import SourceIcon from '@mui/icons-material/Source';
 import EventNoteIcon from '@mui/icons-material/EventNote';
 import PhoneIcon from '@mui/icons-material/Phone';
 import QueueIcon from '@mui/icons-material/Queue';
-import { List, Typography } from '@mui/material';
-import global1 from './global1';
+import { Typography } from '@mui/material';
 
 const Accordion = styled((props) => (
   <MuiAccordion disableGutters elevation={0} square {...props} />
@@ -66,11 +65,9 @@ const AccordionDetails = styled(MuiAccordionDetails)(({ theme }) => ({
   borderTop: '1px solid rgba(0, 0, 0, .125)',
 }));
 
-export function menuitemscrm() {
-  const open = true;
-
+export function menuitemscrm({ open = true } = {}) {
   return (
-    <div style={{ overflowY: 'scroll', height: 600, width: 300, fontSize: 10 }}>
+    <div style={{ overflowY: 'auto', height: '100%', width: '100%', minWidth: 280, fontSize: 10, paddingBottom: 24 }}>
 
       {/* CRM Section */}
       <Accordion>
@@ -80,11 +77,23 @@ export function menuitemscrm() {
         </AccordionSummary>
         <AccordionDetails>
 
+          <ListItem button component={RouterLink} to="/crm-analytics-dashboard">
+            <ListItemIcon>
+              <DashboardIcon />
+            </ListItemIcon>
+            {open && <ListItemText primaryTypographyProps={{ fontSize: "14px", fontWeight: "bold" }} primary="CRM Analytics Dashboard" />}
+          </ListItem>
+          <ListItem button component={RouterLink} to="/crmh-dashboard">
+            <ListItemIcon>
+              <AnalyticsIcon />
+            </ListItemIcon>
+            {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="CRM Performance Dashboard" />}
+          </ListItem>
           <ListItem button component={RouterLink} to="/dashboardcrmds">
             <ListItemIcon>
               <DashboardIcon />
             </ListItemIcon>
-            {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="CRM Dashboard" />}
+            {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="CRM Modules Hub" />}
           </ListItem>
 
           <ListItem button component={RouterLink} to="/leadsds">
@@ -221,6 +230,12 @@ export function menuitemscrm() {
               <AssignmentIcon />
             </ListItemIcon>
             {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Conversion Report" />}
+          </ListItem>
+          <ListItem button component={RouterLink} to="/crmds-course-wise-pipeline">
+            <ListItemIcon>
+              <AssignmentIcon />
+            </ListItemIcon>
+            {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Course Wise Report" />}
           </ListItem>
           <ListItem button component={RouterLink} to="/provisionalfeereportds">
             <ListItemIcon>

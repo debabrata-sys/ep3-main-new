@@ -48,6 +48,8 @@ export const routeTitles = {
     '/faculty-request-status2': 'Requisition Status',
     '/role/faculty-request-approval2': 'Faculty Requisition Approval',
     '/role/stock-reportds2': 'Stock Report',
+    '/role/purchase-pr-reportds2': 'PR Report',
+    '/role/purchase-po-reportds2': 'PO Report',
     '/role/vendors-masterds2': 'Vendors Master',
     '/role/vendor-catalogds2': 'Vendor Catalog',
     '/role/delivery-type-master2': 'Delivery Type Master',

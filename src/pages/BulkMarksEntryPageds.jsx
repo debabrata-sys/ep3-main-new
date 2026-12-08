@@ -95,6 +95,11 @@ const BulkMarksEntryPageds = () => {
   };
   const remarksOption = { value: 'teacherremarks', label: 'Teacher Remarks' };
 
+  const isRealAcademicYear = (value) => {
+    const normalized = String(value || '').trim().toUpperCase();
+    return normalized && !['NA', 'N/A', 'NULL', 'NONE', 'UNDEFINED', '-'].includes(normalized);
+  };
+
   // Fetch semesters and years on component mount
   useEffect(() => {
     fetchSemestersAndYears();
@@ -147,15 +152,18 @@ const BulkMarksEntryPageds = () => {
 
       if (response.data.success) {
         setAvailableSemesters(response.data.semesters);
-        setAvailableYears(response.data.admissionyears);
+        const rawYears = response.data.academicyears || response.data.admissionyears || [];
+        const cleanYears = rawYears.filter(isRealAcademicYear);
+        const yearOptions = cleanYears.length > 0 ? cleanYears : rawYears.filter(Boolean);
+        setAvailableYears(yearOptions);
         // Sections will be fetched by the useEffect on semester change
 
         // Set default values
         if (response.data.semesters.length > 0) {
           setSemester(response.data.semesters[0]);
         }
-        if (response.data.admissionyears.length > 0) {
-          setAcademicyear(response.data.admissionyears[0]);
+        if (yearOptions.length > 0) {
+          setAcademicyear(yearOptions[0]);
         }
       }
     } catch (error) {
@@ -479,30 +487,77 @@ const BulkMarksEntryPageds = () => {
     submitMarks({ [workingDaysField]: Number(workingDaysInput) });
   };
 
-  const handleDownloadTemplate = () => {
-    const data = [];
+  const getSelectedComponentLabel = () => {
+    if (componentname === remarksOption.value) return remarksOption.label;
+    return componentOptions[term]?.find(option => option.value === componentname)?.label || componentname;
+  };
 
-    students.forEach(student => {
-      subjects.forEach(subject => {
-        const key = `${student.regno}_${subject.subjectcode}`;
-        const markEntry = marksData[key];
+  const formatFilePart = (value) => String(value || 'all')
+    .replace(/[^a-z0-9]+/gi, '_')
+    .replace(/^_+|_+$/g, '');
+
+  const getExportAcademicYear = () => {
+    if (isRealAcademicYear(academicyear)) return academicyear;
+    return availableYears.find(isRealAcademicYear) || '';
+  };
+
+  const handleExportMarks = () => {
+    const data = [];
+    const componentLabel = getSelectedComponentLabel();
+    const exportStudents = filteredAndSortedStudents;
+    const exportAcademicYear = getExportAcademicYear();
+
+    if (componentname === 'teacherremarks') {
+      exportStudents.forEach(student => {
+        const firstSubject = subjects[0] || {};
+        const markEntry = marksData[`${student.regno}_${firstSubject.subjectcode}`] || {};
         data.push({
           Regno: student.regno,
+          RollNo: student.rollno || '',
           StudentName: student.name,
-          SubjectCode: subject.subjectcode,
-          SubjectName: subject.subjectname,
-          MaxMarks: subject.maxmarks,
-          ObtainedMarks: markEntry?.value || '',
-          IsGrace: markEntry?.isgrace ? 'Yes' : 'No',
-          IsAbsent: markEntry?.isabsent ? 'Yes' : 'No'
+          Class: semester,
+          Section: student.section || section || '',
+          AcademicYear: exportAcademicYear,
+          Component: componentLabel,
+          TeacherRemarks: markEntry.teacherremarks || '',
+          PromotedClass: markEntry.promotedclass || '',
+          NewSessionDate: markEntry.newsessiondate || ''
         });
       });
-    });
+    } else {
+      exportStudents.forEach(student => {
+        const row = {
+          Regno: student.regno,
+          RollNo: student.rollno || '',
+          StudentName: student.name,
+          Class: semester,
+          Section: student.section || section || '',
+          AcademicYear: exportAcademicYear,
+          Component: componentLabel
+        };
+
+        subjects.forEach(subject => {
+          const key = `${student.regno}_${subject.subjectcode}`;
+          const markEntry = marksData[key] || {};
+          const subjectLabel = `${subject.subjectname || subject.subjectcode} (${subject.subjectcode})`;
+
+          row[subjectLabel] = markEntry.isabsent ? 'AB' : (markEntry.value ?? '');
+          if (markEntry.isgrace) row[`${subjectLabel} Grace`] = 'Yes';
+        });
+
+        data.push(row);
+      });
+    }
+
+    if (data.length === 0) {
+      showSnackbar('No marks available to export', 'warning');
+      return;
+    }
 
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Marks');
-    XLSX.writeFile(wb, `${componentname}_${semester}_${academicyear}.xlsx`);
+    XLSX.writeFile(wb, `marks_${formatFilePart(componentname)}_${formatFilePart(semester)}_${formatFilePart(section)}_${formatFilePart(exportAcademicYear)}.xlsx`);
   };
 
   const handleUploadExcel = (event) => {
@@ -683,11 +738,11 @@ const BulkMarksEntryPageds = () => {
                 <Button
                   variant="outlined"
                   startIcon={<Download />}
-                  onClick={handleDownloadTemplate}
+                  onClick={handleExportMarks}
                   disabled={loading || students.length === 0}
                   size="small"
                 >
-                  Excel
+                  Export Marks
                 </Button>
                 <Button
                   variant="outlined"

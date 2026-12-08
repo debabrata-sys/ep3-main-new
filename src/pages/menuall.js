@@ -248,6 +248,18 @@ export function menuitemsall() {
                     {open && <Typography sx={{ fontSize: 14 }}>CRM</Typography>}
                 </AccordionSummary>
                 <AccordionDetails>
+                    <ListItem button component={RouterLink} to="/crm-analytics-dashboard">
+                        <ListItemIcon>
+                            <DashboardIcon />
+                        </ListItemIcon>
+                        {open && <ListItemText primaryTypographyProps={{ fontSize: "14px", fontWeight: "bold" }} primary="CRM Analytics Dashboard" />}
+                    </ListItem>
+                    <ListItem button component={RouterLink} to="/crmh-dashboard">
+                        <ListItemIcon>
+                            <AssessmentIcon />
+                        </ListItemIcon>
+                        {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="CRM Performance Dashboard" />}
+                    </ListItem>
                     <ListItem button component={RouterLink} to="/dashboardcrmds">
                         <ListItemIcon>
                             <PersonIcon />
@@ -385,6 +397,13 @@ export function menuitemsall() {
                     {open && <Typography sx={{ fontSize: 14 }}>User management</Typography>}
                 </AccordionSummary>
                 <AccordionDetails>
+                    <ListItem button component={RouterLink} to="/staff/list">
+                        <ListItemIcon>
+                            <PersonIcon />
+                        </ListItemIcon>
+                        {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Staff List" />}
+                    </ListItem>
+
                     <ListItem button component={RouterLink} to="/usermanagementdsnov17">
                         <ListItemIcon>
                             <PersonIcon />
@@ -452,6 +471,12 @@ export function menuitemsall() {
                             <PersonIcon />
                         </ListItemIcon>
                         {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Manage Applications" />}
+                    </ListItem>
+                    <ListItem button component={RouterLink} to="/admission/student-profile">
+                        <ListItemIcon>
+                            <PersonIcon />
+                        </ListItemIcon>
+                        {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Student Complete Details" />}
                     </ListItem>
                     <ListItem button component={RouterLink} to="/admissionmeritlist">
                         <ListItemIcon>
@@ -935,11 +960,29 @@ export function menuitemsall() {
                         </ListItemIcon>
                         {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Easebuzz Settings" />}
                     </ListItem>
+                    <ListItem button component={RouterLink} to="/omniwareconfigds">
+                        <ListItemIcon>
+                            <SettingsIcon />
+                        </ListItemIcon>
+                        {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Omniware Settings" />}
+                    </ListItem>
+                    <ListItem button component={RouterLink} to="/icicigatewayconfigds">
+                        <ListItemIcon>
+                            <SettingsIcon />
+                        </ListItemIcon>
+                        {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="ICICI Settings" />}
+                    </ListItem>
                     <ListItem button component={RouterLink} to="/easebuzztestinitiationds">
                         <ListItemIcon>
                             <PersonIcon />
                         </ListItemIcon>
                         {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="Universal Payment Test" />}
+                    </ListItem>
+                    <ListItem button component={RouterLink} to="/icicitestinitiationds">
+                        <ListItemIcon>
+                            <PersonIcon />
+                        </ListItemIcon>
+                        {open && <ListItemText primaryTypographyProps={{ fontSize: "14px" }} primary="ICICI Payment Test" />}
                     </ListItem>
                     <ListItem button component={RouterLink} to="/universalpaymenthistoryds">
                         <ListItemIcon>
